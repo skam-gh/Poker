@@ -307,10 +307,10 @@ body::before { content:''; position:fixed; inset:0; background:radial-gradient(e
 .hx-felt-wrap { flex:1; min-height:240px; padding:14px 12px 6px; display:flex; }
 .hx-felt { position:relative; flex:1; border-radius:48% / 42%; background:radial-gradient(ellipse at 50% 45%, #17583f 0%, #0f3d2d 58%, #0a2b21 100%); border:7px solid #2a1f0e; box-shadow:0 0 0 2px rgba(212,160,23,0.35) inset, 0 12px 30px rgba(0,0,0,0.5); }
 
-.hx-seat { position:absolute; transform:translate(-50%,-50%); display:flex; flex-direction:column; align-items:center; gap:3px; width:96px; transition:opacity 0.2s; z-index:2; }
+.hx-seat { position:absolute; transform:translate(-50%,-50%); display:flex; flex-direction:column; align-items:center; gap:3px; width:104px; transition:opacity 0.2s; z-index:2; }
 .hx-seat.folded { opacity:0.45; }
 .hx-cards-sm { display:flex; gap:2px; height:34px; }
-.hx-plate { background:rgba(17,20,27,0.92); border:1px solid #2c313d; border-radius:10px; padding:4px 8px; text-align:center; min-width:78px; max-width:96px; }
+.hx-plate { background:rgba(17,20,27,0.92); border:1px solid #2c313d; border-radius:10px; padding:4px 7px; text-align:center; min-width:78px; max-width:104px; }
 .hx-seat.turn .hx-plate, .hx-hero.turn .hx-cards-lg { box-shadow:0 0 0 2px #f5d96b, 0 0 14px rgba(245,217,107,0.45); border-color:#f5d96b; }
 .hx-seat.win .hx-plate { border-color:#2ecc71; box-shadow:0 0 0 2px #2ecc71, 0 0 14px rgba(46,204,113,0.4); }
 .hx-name { font-size:0.75rem; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -3578,7 +3578,10 @@ var HoldemUI = (function () {
   var SUIT = ['♠', '♥', '♦', '♣'], SUIT_NAME = ['spades', 'hearts', 'diamonds', 'clubs'];
   var RANK = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
   var RANK_NAME = ['Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Jack', 'Queen', 'King', 'Ace'];
-  var FALLBACK = ['Maverick', 'Lucky Lou', 'Dutch', 'Tulip', 'Windmill', 'Ace'];
+  // Computer players: made-up poker-world nicknames. Playing styles are dealt out separately,
+  // so a name never gives away how that player plays.
+  var BOT_NAMES = ['Lucky Lou', 'Vegas Vic', 'Reno Rita', 'Macau Max', 'Jack Spade', 'Queenie', 'Diamond Di',
+    'River Rose', 'Royal Ray', 'Poker Pete', 'Dealer Dee', 'Maverick', 'Lady Luck', 'Joker Jo', 'Monte Mo', 'Dutch'];
   var STREET = { preflop: 'Pre-flop', flop: 'Flop', turn: 'Turn', river: 'River', done: 'Showdown' };
   // seat centres (% of the table), clockwise from your left; you sit at the bottom
   var POS = {
@@ -3607,14 +3610,6 @@ var HoldemUI = (function () {
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
   function myName() { try { return (window.APC_game && window.APC_game.me()) || 'You'; } catch (e) { return 'You'; } }
-  function botNames(n) {
-    var names = [];
-    try { names = (window.APC_game && window.APC_game.players()) || []; } catch (e) {}
-    var me = myName();
-    names = names.filter(function (nm) { return nm !== me && !/test/i.test(nm); }).slice(0, n);
-    for (var i = 0; names.length < n && i < FALLBACK.length; i++) if (names.indexOf(FALLBACK[i]) < 0) names.push(FALLBACK[i]);
-    return names;
-  }
   function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 
   function card(c, size, extra) {
@@ -3773,9 +3768,10 @@ var HoldemUI = (function () {
   function startGame() {
     if (st.chips <= 0) { st.chips = START; st.rebuys++; }
     var n = clamp(st.opponents || 5, 1, 5);
-    var styles = shuffle(HE.STYLES.slice());
+    var styles = shuffle(HE.STYLES.slice()).slice(0, n); // a different playing style at each seat
+    var names = shuffle(BOT_NAMES.slice()).filter(function (nm) { return nm !== myName(); });
     var players = [{ name: myName(), isHuman: true, stack: st.chips }];
-    botNames(n).forEach(function (nm, i) { players.push({ name: nm, style: styles[i % styles.length], stack: START }); });
+    styles.forEach(function (style, i) { players.push({ name: names[i], style: style, stack: START }); });
     game = new HE.Game({ players: players, smallBlind: SB, bigBlind: BB, startStack: START });
     game.dealer = Math.floor(Math.random() * players.length);
     save();
