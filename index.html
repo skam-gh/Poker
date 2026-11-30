@@ -1993,10 +1993,9 @@ function renderStats() {
   const isActive = name => { const s = lbScores[name]; return !!s && s.played > 0 && s.sinceLast < INACTIVE_AFTER; };
   const byScore = (a,b) => scoreOf(b.name) - scoreOf(a.name) || b.profit - a.profit;
   const active = playerData.filter(p => isActive(p.name)).sort(byScore);
-  const inactive = playerData.filter(p => !isActive(p.name)).sort((a,b) => {
-    const noGamesA = lbScores[a.name] && lbScores[a.name].played ? 0 : 1, noGamesB = lbScores[b.name] && lbScores[b.name].played ? 0 : 1;
-    return noGamesA - noGamesB || byScore(a,b);
-  });
+  // most recently played first; players with no games at all go last
+  const sinceOf = name => { const s = lbScores[name]; return s && s.played ? s.sinceLast : Infinity; };
+  const inactive = playerData.filter(p => !isActive(p.name)).sort((a,b) => (sinceOf(a.name) - sinceOf(b.name)) || byScore(a,b));
   const medals = ['🥇','🥈','🥉'];
   const lbRow = (p, rankHtml, cls, sc) => {
     const amtColor = p.profit > 0 ? 'var(--green)' : p.profit < 0 ? 'var(--red)' : 'var(--text-dim)';
