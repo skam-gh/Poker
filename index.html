@@ -293,8 +293,8 @@ body::before { content:''; position:fixed; inset:0; background:radial-gradient(e
 .play-admin a { color:var(--accent); }
 .play-practice { width:100%; justify-content:center; min-height:52px; font-size:1rem; }
 /* ═══ Practice Hold'em table ═══ */
-#hxRoot { position:fixed; inset:0; z-index:3000; background:#0c0f14; color:#e8e6e1; display:flex; justify-content:center; }
-#hxRoot[hidden] { display:none; }
+#hxRoot, #lxRoot { position:fixed; inset:0; z-index:3000; background:#0c0f14; color:#e8e6e1; display:flex; justify-content:center; }
+#hxRoot[hidden], #lxRoot[hidden] { display:none; }
 .hx-app { width:100%; max-width:720px; height:100%; height:100dvh; display:flex; flex-direction:column; overflow:hidden; }
 .hx-top { display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px solid #232733; flex-shrink:0; }
 .hx-leave { background:transparent; border:1px solid #2c313d; color:#e8e6e1; border-radius:8px; padding:8px 12px; min-height:40px; font:inherit; font-size:0.85rem; cursor:pointer; }
@@ -363,7 +363,31 @@ body::before { content:''; position:fixed; inset:0; background:radial-gradient(e
 .hx-wait { text-align:center; color:#8b919e; font-size:0.88rem; min-height:52px; display:flex; align-items:center; justify-content:center; }
 .hx-raise-top { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:4px; color:#8b919e; font-size:0.85rem; }
 .hx-raise-top b { font-size:1.35rem; color:#f5d96b; font-variant-numeric:tabular-nums; }
-#hxSlider { width:100%; height:32px; accent-color:#d4a017; }
+#hxSlider, #lxSlider { width:100%; height:32px; accent-color:#d4a017; }
+/* Live club table */
+.live-status { display:flex; align-items:center; gap:8px; font-weight:700; margin-bottom:4px; }
+.live-dot { width:10px; height:10px; border-radius:50%; background:#2ecc71; box-shadow:0 0 0 3px rgba(46,204,113,0.25); flex-shrink:0; }
+.live-meta { font-size:0.8rem; color:var(--text-dim); line-height:1.5; margin:0 0 12px; }
+.live-form { display:flex; gap:10px; flex-wrap:wrap; margin:12px 0; }
+.live-form label { flex:1; min-width:130px; font-size:0.78rem; color:var(--text-dim); display:flex; flex-direction:column; gap:6px; }
+.live-form select { min-height:44px; background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:var(--radius-sm); padding:0 10px; font:inherit; font-size:0.9rem; }
+.hx-hostbar { display:flex; align-items:center; gap:8px; padding:8px 14px; background:rgba(212,160,23,0.1); border-bottom:1px solid #232733; font-size:0.8rem; color:#e9c25a; flex-shrink:0; }
+.hx-hostbar span { flex:1; min-width:0; }
+.hx-hostbar button { min-height:36px; padding:0 12px; border-radius:8px; border:1px solid #2c313d; background:#1a1e28; color:#e8e6e1; font:inherit; font-size:0.8rem; font-weight:600; cursor:pointer; white-space:nowrap; }
+.hx-cd { color:#f5d96b; font-weight:800; font-variant-numeric:tabular-nums; }
+.hx-cd.low { color:#ff7b7b; }
+.hx-b:disabled { opacity:0.45; cursor:default; }
+.hx-felt.many .hx-seat { width:86px; gap:2px; }
+.hx-felt.many .hx-plate { min-width:64px; max-width:86px; padding:3px 6px; }
+.hx-felt.many .hx-name { font-size:0.68rem; }
+.hx-felt.many .hx-stack { font-size:0.66rem; }
+.hx-felt.many .hx-cards-sm { height:28px; }
+.hx-felt.many .hx-card.sm { width:20px; height:28px; font-size:0.58rem; }
+.hx-felt.many .hx-card.md { width:clamp(30px, 8.4vw, 50px); height:clamp(42px, 11.8vw, 70px); font-size:clamp(0.78rem, 3.2vw, 1.15rem); }
+.hx-felt.many .hx-board { gap:4px; }
+.hx-felt.many .hx-bubble { font-size:0.6rem; padding:1px 6px; }
+.hx-felt.many .hx-hand { font-size:0.58rem; }
+
 .hx-quick { display:flex; gap:6px; margin:6px 0 10px; }
 .hx-quick button { flex:1; min-height:40px; border-radius:8px; border:1px solid #2c313d; background:#0c0f14; color:#e8e6e1; font:inherit; font-size:0.78rem; font-weight:600; cursor:pointer; padding:0 4px; }
 
@@ -586,8 +610,13 @@ body::before { content:''; position:fixed; inset:0; background:radial-gradient(e
   <!-- Tab: Play (just for fun — no club money involved) -->
   <div id="tab-play" style="display:none">
     <div class="section">
-      <div class="section-title"><span class="icon">🌐</span> Play together online</div>
-      <p class="play-text">Join the club's Poker Now table from your own phone: free, no download or sign-up, play chips only.</p>
+      <div class="section-title"><span class="icon">🃏</span> Club live table</div>
+      <p class="play-text">Play together at the club's own table, each on your own phone. One device deals; everyone else just joins. Play chips only.</p>
+      <div id="liveEntry"></div>
+    </div>
+    <div class="section">
+      <div class="section-title"><span class="icon">🌐</span> Play on Poker Now</div>
+      <p class="play-text">Prefer Poker Now? Join the club's table there from your own phone: free, no download or sign-up, play chips only.</p>
       <div id="playTogether"></div>
     </div>
     <div class="section">
@@ -690,6 +719,7 @@ body::before { content:''; position:fixed; inset:0; background:radial-gradient(e
 <!-- Firebase SDK via ESM CDN -->
 <script src="https://www.gstatic.com/firebasejs/11.6.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/11.6.0/firebase-auth-compat.js"></script>
 <script type="module">
 // ─── Firebase (loaded via script tags above) ───
 const firebaseCompat = typeof firebase !== 'undefined' ? firebase : null;
@@ -999,6 +1029,7 @@ function switchTab(tab) {
   if (tab === 'settlement') renderSettlement();
   if (tab === 'admin') renderAdminPanel();
   if (tab === 'play') { renderPlayTab(); refreshPlayLinkFromCloud().then(changed => { if (changed) renderPlayTab(); }); }
+  else if (window.LiveTable) window.LiveTable.leaveEntry(); // stop watching the live table when you leave the Play tab
 }
 
 // ─── Players ───
@@ -3068,6 +3099,7 @@ function renderPlayTab() {
     </div>`;
   }
   el.innerHTML = html;
+  if (window.LiveTable) window.LiveTable.renderEntry(document.getElementById('liveEntry'));
 }
 
 // Pick up a table link posted from another device (read-only, local save only)
@@ -3120,6 +3152,8 @@ window.copyPokerNowLink = function () {
 // Practice table (separate script below): your name, and club names for the computer players
 window.APC_game = {
   me: () => adminName || 'You',
+  canHost: () => canWrite(),
+  owner: () => (data.admin && data.admin.ownerName) || 'The owner',
   players: () => {
     try {
       const sc = computeLeaderboardScores(data);
@@ -3256,6 +3290,18 @@ var HoldemEngine = (function () {
   }
 
   Game.prototype.log = function (text) { this.events.push(text); };
+  // Save / restore everything except the random-number source (the live-table host keeps this on its own device only)
+  Game.prototype.toJSON = function () {
+    var o = {};
+    for (var k in this) if (Object.prototype.hasOwnProperty.call(this, k) && k !== 'rng') o[k] = this[k];
+    return o;
+  };
+  Game.fromJSON = function (o, rng) {
+    var g = Object.create(Game.prototype);
+    for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) g[k] = o[k];
+    g.rng = rng || Math.random;
+    return g;
+  };
   Game.prototype.n = function () { return this.players.length; };
   Game.prototype.next = function (i, pred) {
     var n = this.n();
@@ -3587,8 +3633,8 @@ var HoldemUI = (function () {
   var POS = {
     1: [[50, 12]],
     2: [[24, 15], [76, 15]],
-    3: [[12, 40], [50, 12], [88, 40]],
-    4: [[11, 58], [27, 13], [73, 13], [89, 58]],
+    3: [[12, 30], [50, 12], [88, 30]],
+    4: [[11, 72], [27, 13], [73, 13], [89, 72]],
     5: [[11, 72], [12, 26], [50, 12], [88, 26], [89, 72]]
   };
 
@@ -3920,7 +3966,726 @@ var HoldemUI = (function () {
     document.body.style.overflow = '';
   }
 
-  return { open: open, close: close };
+  return { open: open, close: close, helpers: { card: card, fmt: fmt, esc: esc, shortAction: shortAction, bubbleClass: bubbleClass, clamp: clamp } };
+})();
+
+// ═══ Live club table: the host's device deals; everyone plays from their own phone. Play chips only. ═══
+// Data lives in Firestore under tables/club (public table), tables/club/players/{uid} (each player's
+// requests and moves, written by that player) and tables/club/hands/{uid} (each player's two cards,
+// readable only by that player). Nothing here touches the club's money data.
+var LiveTable = (function () {
+  'use strict';
+  var HE = HoldemEngine, U = HoldemUI.helpers;
+  var card = U.card, fmt = U.fmt, esc = U.esc, shortAction = U.shortAction, bubbleClass = U.bubbleClass, clamp = U.clamp;
+  var TABLE_ID = 'club', MAX_SEATS = 9, SB = 10, BB = 20;
+  var HOST_KEY = 'apc_live_host_v1', STALE_MS = 15 * 60 * 1000, NEXT_HAND_MS = 5000, LOST_MS = 50000;
+  var STREET = { preflop: 'Pre-flop', flop: 'Flop', turn: 'Turn', river: 'River', done: 'Showdown' };
+  // seat centres (% of the table) for the other players, clockwise from your left
+  var POS = {
+    1: [[50, 12]],
+    2: [[24, 15], [76, 15]],
+    3: [[12, 30], [50, 12], [88, 30]],
+    4: [[11, 72], [27, 13], [73, 13], [89, 72]],
+    5: [[11, 72], [12, 26], [50, 12], [88, 26], [89, 72]],
+    6: [[10, 70], [10, 38], [30, 11], [70, 11], [90, 38], [90, 70]],
+    7: [[9, 74], [9, 46], [21, 15], [50, 9], [79, 15], [91, 46], [91, 74]],
+    8: [[9, 78], [9, 53], [11, 28], [32, 10], [68, 10], [89, 28], [91, 53], [91, 78]],
+    9: [[9, 80], [9, 56], [10, 32], [27, 11], [50, 8], [73, 11], [90, 32], [91, 56], [91, 80]]
+  };
+
+  // ─── Database connector (Firebase; the test bench swaps in a stand-in with the same methods) ───
+  var FirebaseDB = {
+    available: function () {
+      try { return typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length > 0 && typeof firebase.auth === 'function' && typeof firebase.firestore === 'function'; }
+      catch (e) { return false; }
+    },
+    // Wait for any saved sign-in first, so a reload keeps the same seat
+    signIn: function () {
+      var a = firebase.auth();
+      return new Promise(function (resolve, reject) {
+        var off = a.onAuthStateChanged(function (u) {
+          off();
+          if (u) resolve(u.uid);
+          else a.signInAnonymously().then(function (c) { resolve(c.user.uid); }, reject);
+        }, reject);
+      });
+    },
+    tableRef: function () { return firebase.firestore().collection('tables').doc(TABLE_ID); },
+    onTable: function (cb, err) { return this.tableRef().onSnapshot(function (s) { cb(s.exists ? s.data() : null); }, err); },
+    setTable: function (d) { return this.tableRef().set(d); },
+    updateTable: function (d) { return this.tableRef().update(d); },
+    onPlayers: function (cb, err) {
+      return this.tableRef().collection('players').onSnapshot(function (qs) {
+        cb(qs.docs.map(function (d) { return { uid: d.id, data: d.data() }; }));
+      }, err);
+    },
+    setMyPlayer: function (u, d) { return this.tableRef().collection('players').doc(u).set(d, { merge: true }); },
+    setHand: function (u, d) { return this.tableRef().collection('hands').doc(u).set(d); },
+    onMyHand: function (u, cb, err) { return this.tableRef().collection('hands').doc(u).onSnapshot(function (s) { cb(s.exists ? s.data() : null); }, err); },
+    ts: function () { return firebase.firestore.FieldValue.serverTimestamp(); },
+    toMillis: function (v) { return v && typeof v.toMillis === 'function' ? v.toMillis() : null; }
+  };
+  function DB() { return window.__LIVE_TEST_DB || FirebaseDB; }
+
+  // ─── helpers ───
+  function rid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
+  function hook(name, fallback) { try { var v = window.APC_game && window.APC_game[name] && window.APC_game[name](); return v == null ? fallback : v; } catch (e) { return fallback; } }
+  function me() { return hook('me', 'Player'); }
+  function canHost() { return !!hook('canHost', false); }
+  function ownerName() { return hook('owner', 'The owner'); }
+  function clean(o) { return JSON.parse(JSON.stringify(o)); }
+  function errText(e) {
+    var code = (e && (e.code || e.name)) || '', msg = String((e && e.message) || '');
+    if (/operation-not-allowed|admin-restricted-operation/.test(code)) return 'Live tables aren\'t switched on yet. ' + ownerName() + ' needs to turn on Anonymous sign-in in Firebase (Authentication → Sign-in method).';
+    if (/permission-denied/.test(code) || /insufficient permissions/i.test(msg)) return 'The club database isn\'t set up for live tables yet. ' + ownerName() + ' needs to publish the updated database rules.';
+    if (/api-key|blocked|API key/i.test(code + ' ' + msg)) return 'The app\'s Firebase key doesn\'t allow sign-in yet. ' + ownerName() + ' needs to allow the Identity Toolkit API for the key.';
+    if (/network|unavailable|offline/i.test(code + ' ' + msg)) return 'No connection to the club database. Check your internet and try again.';
+    return 'Couldn\'t reach the live table' + (code ? ' (' + code + ')' : '') + '. Try again in a moment.';
+  }
+  function seatOf(t, u) { var s = (t && t.seats) || []; for (var i = 0; i < s.length; i++) if (s[i] && s[i].uid === u) return i; return -1; }
+  function isStale(t) { var ms = DB().toMillis(t && t.updatedAt); return ms != null && Date.now() - ms > STALE_MS; }
+  function isLive(t) { return !!t && t.status === 'open' && !isStale(t); }
+
+  var uid = null, signInP = null;
+  function ensureSignedIn() {
+    if (uid) return Promise.resolve(uid);
+    if (!DB().available()) return Promise.reject({ code: 'unavailable' });
+    if (!signInP) signInP = DB().signIn().then(function (u) { uid = u; return u; }, function (e) { signInP = null; throw e; });
+    return signInP;
+  }
+
+  // ═══ Host: this device deals and keeps the rules ═══
+  var host = null;
+  function Host(t, saved) {
+    var self = this;
+    this.sessionId = t.sessionId; this.sb = t.sb || SB; this.bb = t.bb || BB;
+    this.startStack = t.startStack || 2000; this.turnSeconds = t.turnSeconds || 30;
+    this.seats = clean(t.seats || []);
+    while (this.seats.length < MAX_SEATS) this.seats.push(null);
+    this.paused = !!t.paused; this.started = !!t.started;
+    this.seq = t.seq || 1; this.hbn = t.hbn || 0; this.log = (t.log || []).slice(-6);
+    this.processed = {}; this.game = null; this.handUids = [];
+    this.handDoneAt = 0; this.doneHand = 0; this.deadlineAt = 0; this.turnKey = '';
+    this.lastWrite = 0; this.pubTimer = null; this.nextTimer = null; this.closed = false;
+    if (saved && saved.sessionId === t.sessionId) {
+      // same device: carry on exactly where we were
+      this.seats = saved.seats; this.processed = saved.processed || {};
+      this.handDoneAt = saved.handDoneAt || 0; this.doneHand = saved.doneHand || 0; this.handUids = saved.handUids || [];
+      if (saved.game) this.game = HE.Game.fromJSON(saved.game);
+    } else if (t.hand && t.hand.street !== 'done' && t.hand.p) {
+      // the cards for this hand were on another device: cancel it and give back what was bet
+      t.hand.p.forEach(function (pp, i) { if (pp && self.seats[i]) self.seats[i].stack += pp.total || 0; });
+      this.addLog('Hand ' + t.hand.no + ' was cancelled and chips returned');
+    }
+    this.unsubPlayers = DB().onPlayers(function (list) { self.onPlayers(list); }, function () {});
+    this.timer = setInterval(function () { self.tick(); }, 1000);
+    this.changed();
+  }
+  Host.prototype.addLog = function (s) { this.log.push(s); if (this.log.length > 6) this.log = this.log.slice(-6); };
+  Host.prototype.handRunning = function () { var g = this.game; return !!(g && g.handNo > 0 && g.street !== 'done' && g.street !== 'idle'); };
+  Host.prototype.inHand = function (i) { return this.handRunning() && !!this.game.players[i].inHand; };
+  Host.prototype.seatIndex = function (u) { for (var i = 0; i < MAX_SEATS; i++) if (this.seats[i] && this.seats[i].uid === u) return i; return -1; };
+
+  Host.prototype.onPlayers = function (list) {
+    var self = this;
+    if (this.closed) return;
+    list.forEach(function (it) {
+      var d = it.data || {};
+      if (d.sessionId !== self.sessionId) return;
+      var pr = self.processed[it.uid] || (self.processed[it.uid] = {});
+      if (d.req && d.req.id && d.req.id !== pr.req) { pr.req = d.req.id; self.request(it.uid, d.name, d.req.type); }
+      if (d.action && d.action.id && d.action.id !== pr.act) { pr.act = d.action.id; self.action(it.uid, d.action); }
+    });
+  };
+
+  Host.prototype.request = function (u, name, type) {
+    var i = this.seatIndex(u), s = i >= 0 ? this.seats[i] : null;
+    var nm = String(name || 'Player').slice(0, 16);
+    if (type === 'sit') {
+      if (s) { s.leaving = false; }
+      else {
+        var free = -1;
+        for (var k = 0; k < MAX_SEATS; k++) if (!this.seats[k] && !this.inHand(k)) { free = k; break; }
+        if (free < 0) return;
+        this.seats[free] = { uid: u, name: nm, stack: this.startStack, rebuys: 0, away: false, leaving: false, timeouts: 0 };
+        this.addLog(nm + ' sat down');
+      }
+    } else if (!s) {
+      return;
+    } else if (type === 'leave') {
+      if (this.inHand(i) && !this.game.players[i].folded) s.leaving = true;
+      else this.seats[i] = null;
+      this.addLog(s.name + ' left the table');
+    } else if (type === 'away') {
+      s.away = true;
+    } else if (type === 'back') {
+      s.away = false; s.timeouts = 0;
+    } else if (type === 'rebuy') {
+      if (s.stack <= 0 && !this.inHand(i)) { s.stack = this.startStack; s.rebuys = (s.rebuys || 0) + 1; this.addLog(s.name + ' bought back in'); }
+    }
+    this.changed();
+  };
+
+  Host.prototype.action = function (u, a) {
+    var g = this.game, i = this.seatIndex(u);
+    if (!this.handRunning() || i < 0 || g.toAct !== i || a.handNo !== g.handNo || this.handUids[i] !== u) return;
+    if (['fold', 'check', 'call', 'raise'].indexOf(a.type) < 0) return;
+    this.seats[i].timeouts = 0;
+    try { g.act(i, a.type, Number(a.amount) || 0); } catch (e) { return; }
+    this.changed();
+  };
+
+  Host.prototype.maybeStartHand = function () {
+    if (this.closed || this.paused || this.handRunning()) return;
+    if (this.handDoneAt && Date.now() - this.handDoneAt < NEXT_HAND_MS) return;
+    var ready = [], k;
+    for (k = 0; k < MAX_SEATS; k++) { var s0 = this.seats[k]; if (s0 && !s0.away && !s0.leaving && s0.stack > 0) ready.push(k); }
+    if (ready.length < 2) return;
+    if (!this.game) {
+      var ps = [];
+      for (k = 0; k < MAX_SEATS; k++) ps.push({ name: '', isHuman: true, stack: 0 });
+      this.game = new HE.Game({ players: ps, smallBlind: this.sb, bigBlind: this.bb, startStack: this.startStack });
+      var first = ready[Math.floor(Math.random() * ready.length)];
+      this.game.dealer = (first - 1 + MAX_SEATS) % MAX_SEATS; // the button starts on a random player
+    }
+    var g = this.game;
+    this.handUids = [];
+    for (k = 0; k < MAX_SEATS; k++) {
+      var s = this.seats[k], on = ready.indexOf(k) >= 0;
+      g.players[k].name = s ? s.name : '';
+      g.players[k].stack = on ? s.stack : 0;
+      g.players[k].isHuman = true;
+      this.handUids[k] = on ? s.uid : null;
+    }
+    g.startHand();
+    // each player's two cards go where only their own phone can read them
+    for (k = 0; k < MAX_SEATS; k++) {
+      if (this.handUids[k]) DB().setHand(this.handUids[k], { sessionId: this.sessionId, handNo: g.handNo, cards: g.players[k].hole.slice() }).catch(function (e) { console.warn('Could not deal cards', e); });
+    }
+    this.changed();
+  };
+
+  Host.prototype.changed = function () {
+    var g = this.game, self = this, i;
+    if (this.closed) return;
+    if (g && g.street === 'done' && this.doneHand !== g.handNo) {
+      // hand finished: settle stacks, let leavers go, deal again shortly
+      this.doneHand = g.handNo; this.handDoneAt = Date.now();
+      for (i = 0; i < MAX_SEATS; i++) {
+        var s = this.seats[i];
+        if (s && this.handUids[i] === s.uid) s.stack = g.players[i].stack;
+        if (s && s.leaving) this.seats[i] = null;
+      }
+      g.result.winners.forEach(function (w) { self.addLog(g.players[w.seat].name + ' won ' + fmt(w.amount) + (w.hand ? ' with ' + w.hand.toLowerCase() : '')); });
+      clearTimeout(this.nextTimer);
+      this.nextTimer = setTimeout(function () { self.maybeStartHand(); }, NEXT_HAND_MS + 100);
+    }
+    if (this.handRunning() && g.toAct >= 0) {
+      var sa = this.seats[g.toAct];
+      // players who left or stepped away don't hold up the game
+      if (!sa || this.handUids[g.toAct] !== sa.uid || sa.leaving) { g.act(g.toAct, 'fold'); return this.changed(); }
+      if (sa.away) { g.act(g.toAct, g.legal(g.toAct).canCheck ? 'check' : 'fold'); return this.changed(); }
+    }
+    // a fresh clock for every decision
+    var key = this.handRunning() ? g.handNo + ':' + g.toAct + ':' + g.events.length : '';
+    if (key !== this.turnKey) { this.turnKey = key; this.deadlineAt = key ? Date.now() + this.turnSeconds * 1000 : 0; }
+    this.save();
+    this.publishSoon();
+  };
+
+  Host.prototype.tick = function () {
+    if (this.closed) return;
+    var g = this.game;
+    if (this.handRunning() && g.toAct >= 0 && this.deadlineAt && Date.now() > this.deadlineAt) {
+      var i = g.toAct, s = this.seats[i], L = g.legal(i);
+      g.act(i, L.canCheck ? 'check' : 'fold');
+      if (s) {
+        s.timeouts = (s.timeouts || 0) + 1;
+        if (s.timeouts >= 2 && !s.away) { s.away = true; this.addLog(s.name + ' is away'); }
+      }
+      this.changed();
+      return;
+    }
+    if (!this.handRunning()) this.maybeStartHand();
+    if (Date.now() - this.lastWrite > 20000) { this.hbn++; this.publishSoon(); } // "still here" signal
+  };
+
+  Host.prototype.publishSoon = function () {
+    var self = this;
+    if (this.pubTimer || this.closed) return;
+    this.pubTimer = setTimeout(function () { self.pubTimer = null; self.publish(); }, 120);
+  };
+
+  Host.prototype.publish = function () {
+    if (this.closed) return;
+    var g = this.game, self = this, hand = null, i;
+    if (g && g.handNo > 0) {
+      var done = g.street === 'done';
+      hand = {
+        no: g.handNo, dealer: g.dealer, street: g.street, board: g.board.slice(),
+        pot: done ? g.result.pot : g.pot(), toAct: done ? -1 : g.toAct,
+        deadlineIn: done ? 0 : Math.max(0, this.deadlineAt - Date.now()),
+        p: [], legal: null, result: null
+      };
+      for (i = 0; i < MAX_SEATS; i++) {
+        var pl = g.players[i];
+        hand.p.push(pl.inHand ? { folded: !!pl.folded, allIn: !!pl.allIn, bet: pl.bet, total: pl.total, act: pl.lastAction || '' } : null);
+      }
+      if (!done && g.toAct >= 0) {
+        var L = g.legal(g.toAct);
+        hand.legal = { toCall: L.toCall, callAmount: L.callAmount, canCheck: L.canCheck, canRaise: L.canRaise, minRaiseTo: L.minRaiseTo, maxRaiseTo: L.maxRaiseTo, isBet: L.isBet, currentBet: g.currentBet, pot: g.pot() };
+      }
+      if (done) {
+        var r = g.result, shown = {}, names = {};
+        if (r.showdown) r.hands.forEach(function (h) { names[String(h.seat)] = h.hand; shown[String(h.seat)] = g.players[h.seat].hole.slice(); });
+        hand.result = { showdown: !!r.showdown, pot: r.pot, winners: r.winners.map(function (w) { return { seat: w.seat, name: g.players[w.seat].name, amount: w.amount, hand: w.hand || null }; }), shown: shown, hands: names };
+      }
+    }
+    var seats = this.seats.map(function (s, k) {
+      if (!s) return null;
+      var o = clean(s);
+      if (self.inHand(k) && self.handUids[k] === s.uid) o.stack = g.players[k].stack;
+      return o;
+    });
+    var upd = clean({ status: 'open', hostUid: uid, hostName: me(), seats: seats, hand: hand, paused: this.paused, started: this.started, seq: ++this.seq, hbn: this.hbn, log: this.log });
+    upd.updatedAt = DB().ts();
+    this.lastWrite = Date.now();
+    DB().updateTable(upd).catch(function (e) { console.warn('Live table update failed', e); });
+  };
+
+  Host.prototype.save = function () {
+    try {
+      localStorage.setItem(HOST_KEY, JSON.stringify({
+        sessionId: this.sessionId, seats: this.seats, processed: this.processed, handDoneAt: this.handDoneAt,
+        doneHand: this.doneHand, handUids: this.handUids, game: this.game ? this.game.toJSON() : null
+      }));
+    } catch (e) {}
+  };
+  Host.prototype.start = function () { this.paused = false; this.started = true; this.changed(); this.maybeStartHand(); };
+  Host.prototype.setPaused = function (p) { this.paused = p; this.changed(); if (!p) this.maybeStartHand(); };
+  Host.prototype.stop = function () {
+    this.closed = true;
+    clearInterval(this.timer); clearTimeout(this.nextTimer); clearTimeout(this.pubTimer);
+    if (this.unsubPlayers) { try { this.unsubPlayers(); } catch (e) {} }
+  };
+  Host.prototype.close = function () {
+    this.stop();
+    try { localStorage.removeItem(HOST_KEY); } catch (e) {}
+    return DB().updateTable({ status: 'closed', hand: null, seq: this.seq + 1, hostUid: uid, updatedAt: DB().ts() });
+  };
+
+  function hostNewTable(turnSeconds, startStack) {
+    return ensureSignedIn().then(function () {
+      var seats = [];
+      for (var i = 0; i < MAX_SEATS; i++) seats.push(null);
+      seats[0] = { uid: uid, name: me(), stack: startStack, rebuys: 0, away: false, leaving: false, timeouts: 0 };
+      var t = {
+        v: 1, sessionId: rid(), status: 'open', hostUid: uid, hostName: me(), sb: SB, bb: BB,
+        startStack: startStack, turnSeconds: turnSeconds, paused: true, started: false,
+        seats: seats, hand: null, seq: 1, hbn: 0, log: ['Table opened by ' + me()]
+      };
+      try { localStorage.removeItem(HOST_KEY); } catch (e) {}
+      var doc = clean(t);
+      doc.openedAt = DB().ts(); doc.updatedAt = DB().ts();
+      return DB().setTable(doc).then(function () {
+        if (host) host.stop();
+        host = new Host(t, null);
+        openScreen();
+      });
+    });
+  }
+
+  // ═══ Play tab card: open a table, or join the one that's running ═══
+  var entry = { el: null, unsub: null, table: undefined, err: '' };
+  function renderEntry(el) {
+    if (!el) return;
+    if (entry.el !== el) { entry.el = el; el.addEventListener('click', onEntryClick); }
+    if (!entry.unsub) {
+      entry.err = ''; entry.table = undefined; paintEntry();
+      ensureSignedIn().then(function () {
+        if (entry.unsub) return;
+        entry.unsub = DB().onTable(function (t) { entry.table = t; entry.err = ''; paintEntry(); },
+          function (e) { entry.err = errText(e); detachEntry(); paintEntry(); });
+      }, function (e) { entry.err = errText(e); paintEntry(); });
+    } else paintEntry();
+  }
+  function detachEntry() { if (entry.unsub) { try { entry.unsub(); } catch (e) {} entry.unsub = null; } }
+  function paintEntry() {
+    var el = entry.el;
+    if (!el) return;
+    var t = entry.table, html;
+    if (entry.err) {
+      html = '<div class="play-empty">' + esc(entry.err) + '</div><div class="play-row"><button class="btn btn-outline" data-live="retry">Try again</button></div>';
+    } else if (t === undefined) {
+      html = '<div class="play-empty">Checking for a live table…</div>';
+    } else if (isLive(t)) {
+      var seated = (t.seats || []).filter(Boolean).length, mine = seatOf(t, uid) >= 0, hosting = t.hostUid === uid;
+      html = '<div class="live-status"><span class="live-dot" aria-hidden="true"></span>Live table open</div>' +
+        '<div class="live-meta">Hosted by ' + esc(t.hostName || 'the host') + ' · ' + seated + ' of ' + MAX_SEATS + ' seats taken' +
+        (t.hand ? ' · hand ' + t.hand.no : '') + ' · blinds ' + t.sb + '/' + t.bb + '</div>' +
+        '<button class="btn btn-primary play-practice" data-live="open">' + (hosting ? 'Back to my table' : mine ? 'Back to the table' : 'Join the table') + '</button>';
+    } else if (canHost()) {
+      html = '<div class="play-empty">No live table right now.</div>' +
+        '<div class="live-form">' +
+        '<label>Time to act<select id="liveTurn"><option value="20">20 seconds</option><option value="30" selected>30 seconds</option><option value="45">45 seconds</option><option value="60">60 seconds</option></select></label>' +
+        '<label>Starting chips<select id="liveChips"><option value="1000">1,000</option><option value="2000" selected>2,000</option><option value="5000">5,000</option></select></label>' +
+        '</div>' +
+        '<button class="btn btn-primary play-practice" data-live="host">Open a live table</button>' +
+        '<div class="live-meta" style="margin-top:8px">Your device deals the cards, so keep it open and online during the game. A laptop works best.</div>';
+    } else {
+      html = '<div class="play-empty">No live table right now. ' + esc(ownerName()) + ' or a moderator can open one.</div>';
+    }
+    el.innerHTML = html;
+  }
+  function onEntryClick(e) {
+    var b = e.target.closest ? e.target.closest('[data-live]') : null;
+    if (!b) return;
+    var a = b.getAttribute('data-live');
+    if (a === 'retry') { detachEntry(); signInP = null; renderEntry(entry.el); }
+    else if (a === 'open') openScreen();
+    else if (a === 'host') {
+      b.disabled = true;
+      var turn = Number((document.getElementById('liveTurn') || {}).value) || 30;
+      var chips = Number((document.getElementById('liveChips') || {}).value) || 2000;
+      hostNewTable(turn, chips).catch(function (err) { b.disabled = false; entry.err = errText(err); paintEntry(); });
+    }
+  }
+
+  // ═══ The table screen (every player, including the host) ═══
+  var S = { root: null, open: false, table: null, hand: null, unsubT: null, unsubH: null, tick: null, sending: false, sendTimer: null,
+    raiseOpen: false, raiseTo: 0, localDeadline: 0, lastSeq: -1, lastSnapAt: 0, lastMyTurn: false, lastHandNo: 0, boardSeen: 0,
+    note: '', wake: null, lost: false };
+
+  function build() {
+    if (S.root) return;
+    S.root = document.createElement('div');
+    S.root.id = 'lxRoot';
+    S.root.hidden = true;
+    S.root.setAttribute('role', 'dialog');
+    S.root.setAttribute('aria-modal', 'true');
+    S.root.setAttribute('aria-label', 'Live club poker table');
+    S.root.innerHTML = '<div class="hx-app"></div>';
+    S.root.addEventListener('click', onClick);
+    S.root.addEventListener('input', onInput);
+    document.body.appendChild(S.root);
+    document.addEventListener('visibilitychange', function () { if (S.open && document.visibilityState === 'visible') requestWake(); });
+  }
+  function requestWake() {
+    try {
+      if (navigator.wakeLock && !S.wake) navigator.wakeLock.request('screen').then(function (w) {
+        S.wake = w; if (w.addEventListener) w.addEventListener('release', function () { S.wake = null; });
+      }, function () {});
+    } catch (e) {}
+  }
+
+  function openScreen() {
+    ensureSignedIn().then(function () {
+      build();
+      S.open = true; S.root.hidden = false; document.body.style.overflow = 'hidden';
+      S.note = ''; S.lastSnapAt = Date.now();
+      requestWake();
+      if (!S.unsubT) S.unsubT = DB().onTable(onTable, function (e) { S.note = errText(e); render(); });
+      if (!S.unsubH) S.unsubH = DB().onMyHand(uid, function (h) { S.hand = h; render(); }, function () {});
+      if (!S.tick) S.tick = setInterval(tickUI, 500);
+      render();
+    }, function (e) { entry.err = errText(e); paintEntry(); });
+  }
+
+  function closeScreen() {
+    S.open = false;
+    if (S.root) S.root.hidden = true;
+    document.body.style.overflow = '';
+    if (S.unsubT) { try { S.unsubT(); } catch (e) {} S.unsubT = null; }
+    if (S.unsubH) { try { S.unsubH(); } catch (e) {} S.unsubH = null; }
+    clearInterval(S.tick); S.tick = null;
+    if (S.wake) { try { S.wake.release(); } catch (e) {} S.wake = null; }
+  }
+
+  function onTable(t) {
+    S.table = t;
+    S.lastSnapAt = Date.now();
+    if (t && t.status === 'open' && t.hostUid === uid && !host) {
+      var saved = null;
+      try { saved = JSON.parse(localStorage.getItem(HOST_KEY) || 'null'); } catch (e) {}
+      host = new Host(t, saved); // this device is the host: carry on dealing
+    }
+    if (host && (!t || t.status !== 'open' || t.hostUid !== uid)) { host.stop(); host = null; }
+    if (t && t.hand) {
+      var h = t.hand, mySeat = seatOf(t, uid);
+      S.localDeadline = h.toAct >= 0 ? Date.now() + (h.deadlineIn || 0) : 0;
+      var myTurn = mySeat >= 0 && h.toAct === mySeat && h.street !== 'done';
+      if (myTurn && !S.lastMyTurn) { try { if (navigator.vibrate) navigator.vibrate(200); } catch (e) {} }
+      S.lastMyTurn = myTurn;
+      if (h.no !== S.lastHandNo) { S.lastHandNo = h.no; S.boardSeen = 0; S.raiseOpen = false; }
+    }
+    if (t && t.seq !== S.lastSeq) { S.lastSeq = t.seq; S.sending = false; S.note = ''; }
+    render();
+  }
+
+  function tickUI() {
+    if (!S.open || !S.root) return;
+    var left = Math.max(0, Math.ceil((S.localDeadline - Date.now()) / 1000));
+    var els = S.root.querySelectorAll('[data-cd]');
+    for (var i = 0; i < els.length; i++) { els[i].textContent = left + 's'; els[i].classList.toggle('low', left <= 5); }
+    var lost = !!(S.table && S.table.status === 'open' && !host && Date.now() - S.lastSnapAt > LOST_MS);
+    if (lost !== S.lost) { S.lost = lost; render(); }
+  }
+
+  function topBar(t, mySeat) {
+    var chips = t && mySeat >= 0 ? t.seats[mySeat].stack : null;
+    return '<div class="hx-top">' +
+      '<button type="button" class="hx-leave" data-act="leave">← Leave</button>' +
+      '<div class="hx-title">Club table<span>' + (t ? 'Blinds ' + t.sb + '/' + t.bb + (t.hand ? ' · Hand ' + t.hand.no : '') : 'Live') + '</span></div>' +
+      (chips != null ? '<div class="hx-chips"><span>Your chips</span><b>' + fmt(chips) + '</b></div>' : '') + '</div>';
+  }
+
+  function resultText(t, res) {
+    var txt = res.winners.map(function (w) {
+      var mine = t.seats[w.seat] && t.seats[w.seat].uid === uid;
+      return (mine ? 'You win ' : esc(w.name || 'A player') + ' wins ') + fmt(w.amount) + (w.hand ? ' <span class="hx-why">(' + esc(w.hand) + ')</span>' : '');
+    }).join(' · ');
+    if (!res.showdown) txt += ' <span class="hx-why">— everyone else folded</span>';
+    return txt;
+  }
+
+  function render() {
+    if (!S.open || !S.root) return;
+    var box = S.root.firstChild, t = S.table;
+    if (!t || t.status !== 'open') {
+      box.innerHTML = topBar(null, -1) + '<div class="hx-setup"><div class="hx-setup-card"><h2>' + (t ? 'Table closed' : 'No live table') + '</h2><p>' +
+        esc(S.note || (t ? 'The host has closed this table. Thanks for playing!' : 'There is no live table right now.')) +
+        '</p><button type="button" class="hx-b primary hx-start" data-act="close-screen">Back to the app</button></div></div>';
+      return;
+    }
+    var seats = t.seats || [], h = t.hand, mySeat = seatOf(t, uid), done = !!(h && h.street === 'done');
+    var res = done ? h.result : null, winners = {}, shown = (res && res.shown) || {}, names = (res && res.hands) || {};
+    if (res) res.winners.forEach(function (w) { winners[w.seat] = w; });
+
+    // everyone else, clockwise from your left (you sit at the bottom)
+    var others = [], base = mySeat >= 0 ? mySeat : MAX_SEATS - 1;
+    for (var k = 1; k <= MAX_SEATS; k++) { var idx = (base + k) % MAX_SEATS; if (idx !== mySeat && seats[idx]) others.push(idx); }
+    var pos = POS[others.length] || [], many = others.length >= 6;
+    var seatHtml = '';
+    others.forEach(function (idx, n) {
+      var s = seats[idx], p = h && h.p ? h.p[idx] : null, xy = pos[n] || [50, 50];
+      var acting = h && !done && h.toAct === idx;
+      var cls = 'hx-seat' + (acting ? ' turn' : '') + ((p && p.folded) || (h && !done && !p) || s.away ? ' folded' : '') + (winners[idx] ? ' win' : '');
+      var cards = '';
+      if (p && !p.folded) cards = shown[String(idx)] ? card(shown[String(idx)][0], 'sm') + card(shown[String(idx)][1], 'sm') : card('back', 'sm') + card('back', 'sm');
+      var bub, bcls;
+      if (winners[idx]) { bub = esc('Wins ' + fmt(winners[idx].amount)); bcls = 'won'; }
+      else if (acting) { bub = '<span class="hx-cd" data-cd></span>'; bcls = 'raise'; }
+      else if (s.leaving) { bub = 'Leaving'; bcls = 'fold'; }
+      else if (s.away) { bub = 'Away'; bcls = 'fold'; }
+      else if (h && !done && !p) { bub = 'Next hand'; bcls = 'fold'; }
+      else if (p) { var a = shortAction(p.act); bub = esc(a || '·'); bcls = bubbleClass(a); }
+      else { bub = '·'; bcls = 'empty'; }
+      seatHtml += '<div class="' + cls + '" style="left:' + xy[0] + '%;top:' + xy[1] + '%">' +
+        '<div class="hx-cards-sm">' + cards + '</div>' +
+        '<div class="hx-plate"><div class="hx-name">' + esc(s.name) + (h && h.dealer === idx ? '<i class="hx-dealer" title="Dealer">D</i>' : '') + '</div>' +
+        '<div class="hx-stack">' + fmt(s.stack) + '</div></div>' +
+        '<div class="hx-bubble ' + bcls + '">' + bub + '</div>' +
+        (names[String(idx)] && p && !p.folded ? '<div class="hx-hand">' + esc(names[String(idx)]) + '</div>' : '') +
+        '</div>';
+    });
+
+    var board = '', b;
+    for (b = 0; b < 5; b++) board += h && b < h.board.length ? card(h.board[b], 'md', b >= S.boardSeen ? 'new' : '') : card(null, 'md');
+    S.boardSeen = h ? h.board.length : 0;
+
+    // message line
+    var msg = '', msgCls = '', seatedCount = seats.filter(Boolean).length;
+    if (S.lost) msg = 'Lost contact with the host\'s device — waiting for it to come back…';
+    else if (S.note) msg = esc(S.note);
+    else if (done) { msg = resultText(t, res); msgCls = mySeat >= 0 && winners[mySeat] ? ' win' : ''; }
+    else if (h && mySeat >= 0 && h.toAct === mySeat) msg = 'Your turn · <span class="hx-cd" data-cd></span>';
+    else if (!h) {
+      if (!t.started) msg = host ? (seatedCount < 2 ? 'Waiting for players to join — ask them to open the Play tab' : 'Everyone ready? Tap Start the game') : 'Waiting for ' + esc(t.hostName || 'the host') + ' to start the game';
+      else if (t.paused) msg = 'The host has paused the game';
+      else if (seatedCount < 2) msg = 'Waiting for more players';
+      else msg = 'Next hand starting…';
+    }
+
+    // your seat
+    var hero;
+    if (mySeat >= 0) {
+      var ms = seats[mySeat], mp = h && h.p ? h.p[mySeat] : null;
+      var myCards = (S.hand && h && mp && S.hand.sessionId === t.sessionId && S.hand.handNo === h.no) ? S.hand.cards : null;
+      if (!myCards && shown[String(mySeat)]) myCards = shown[String(mySeat)];
+      var heroCards = mp ? (myCards ? card(myCards[0], 'lg') + card(myCards[1], 'lg') : card('back', 'lg') + card('back', 'lg')) : card(null, 'lg') + card(null, 'lg');
+      var mine = (myCards && mp && !mp.folded && h.board.length >= 3) ? HE.handName(HE.evaluate(myCards.concat(h.board))) : '';
+      var heroBub = winners[mySeat] ? 'Wins ' + fmt(winners[mySeat].amount) : ms.away ? 'Away' : (mp ? shortAction(mp.act) : '');
+      var heroCls = 'hx-hero' + (h && !done && h.toAct === mySeat ? ' turn' : '') + (mp && mp.folded ? ' folded' : '') + (winners[mySeat] ? ' win' : '');
+      hero = '<div class="' + heroCls + '"><div class="hx-cards-lg">' + heroCards + '</div>' +
+        '<div class="hx-hero-info"><div class="hx-name">' + esc(ms.name) + (h && h.dealer === mySeat ? '<i class="hx-dealer" title="Dealer">D</i>' : '') + '</div>' +
+        '<div class="hx-stack">' + fmt(ms.stack) + ' chips</div>' +
+        (heroBub ? '<div class="hx-bubble ' + (winners[mySeat] ? 'won' : bubbleClass(heroBub)) + '">' + esc(heroBub) + '</div>' : '') +
+        (mine ? '<div class="hx-mine">' + esc(mine) + '</div>' : '') + '</div></div>';
+    } else {
+      hero = '<div class="hx-hero"><div class="hx-hero-info" style="align-items:center"><div class="hx-name">You\'re watching</div>' +
+        '<div class="hx-stack">' + (seats.indexOf(null) >= 0 ? 'Take a seat to play' : 'The table is full') + '</div></div></div>';
+    }
+
+    var hostBar = '';
+    if (host) {
+      hostBar = '<div class="hx-hostbar"><span>You\'re hosting · keep this screen open</span>' +
+        (t.started ? '<button type="button" data-act="' + (t.paused ? 'resume' : 'pause') + '">' + (t.paused ? 'Resume' : 'Pause') + '</button>' : '') +
+        '<button type="button" data-act="close-table">Close table</button></div>';
+    }
+
+    box.innerHTML = topBar(t, mySeat) + hostBar +
+      '<div class="hx-felt-wrap"><div class="hx-felt' + (many ? ' many' : '') + '">' + seatHtml +
+      '<div class="hx-center"><div class="hx-street">' + (h ? STREET[h.street] || '' : 'Waiting') + '</div>' +
+      '<div class="hx-board">' + board + '</div>' +
+      '<div class="hx-pot">Pot ' + fmt(h ? h.pot : 0) + '</div></div></div></div>' +
+      '<div class="hx-msg' + msgCls + '" aria-live="polite"><span>' + msg + '</span></div>' +
+      hero +
+      '<div class="hx-actions">' + actionsHTML(t, mySeat) + '</div>';
+    tickUI();
+  }
+
+  function raiseLabel(to, L) {
+    if (to >= L.maxRaiseTo) return 'All-in ' + fmt(to);
+    return (L.isBet ? 'Bet ' : 'Raise to ') + fmt(to);
+  }
+
+  function actionsHTML(t, mySeat) {
+    var h = t.hand, dis = S.sending ? ' disabled' : '';
+    if (mySeat < 0) {
+      return t.seats.indexOf(null) >= 0
+        ? '<div class="hx-row"><button type="button" class="hx-b primary" data-act="sit"' + dis + '>Take a seat</button></div>'
+        : '<div class="hx-wait">The table is full — you\'re watching</div>';
+    }
+    var s = t.seats[mySeat], running = !!(h && h.street !== 'done'), mp = h && h.p ? h.p[mySeat] : null;
+    if (running && h.toAct === mySeat && h.legal) {
+      var L = h.legal;
+      if (S.raiseOpen && L.canRaise) {
+        S.raiseTo = clamp(S.raiseTo || L.minRaiseTo, L.minRaiseTo, L.maxRaiseTo);
+        var quick = [['min', 'Min'], ['0.5', '½ pot'], ['0.75', '¾ pot'], ['1', 'Pot'], ['all', 'All-in']].map(function (q) {
+          return '<button type="button" data-act="q" data-f="' + q[0] + '">' + q[1] + '</button>';
+        }).join('');
+        return '<div class="hx-raise"><div class="hx-raise-top"><span>' + (L.isBet ? 'Bet' : 'Raise to') + '</span><b id="lxRaiseVal">' + fmt(S.raiseTo) + '</b></div>' +
+          '<input id="lxSlider" type="range" min="' + L.minRaiseTo + '" max="' + L.maxRaiseTo + '" step="' + (t.sb || SB) + '" value="' + S.raiseTo + '" aria-label="Amount">' +
+          '<div class="hx-quick">' + quick + '</div>' +
+          '<div class="hx-row"><button type="button" class="hx-b" data-act="raise-cancel">Back</button>' +
+          '<button type="button" class="hx-b primary" data-act="raise-ok" id="lxRaiseOk"' + dis + '>' + raiseLabel(S.raiseTo, L) + '</button></div></div>';
+      }
+      var row = '<div class="hx-row">';
+      if (!L.canCheck) row += '<button type="button" class="hx-b fold" data-act="fold"' + dis + '>Fold</button>';
+      row += L.canCheck
+        ? '<button type="button" class="hx-b" data-act="check"' + dis + '>Check</button>'
+        : '<button type="button" class="hx-b" data-act="call"' + dis + '>' + (L.callAmount >= s.stack ? 'All-in ' : 'Call ') + fmt(L.callAmount) + '</button>';
+      if (L.canRaise) row += '<button type="button" class="hx-b primary" data-act="raise-open"' + dis + '>' + (L.isBet ? 'Bet' : 'Raise') + '</button>';
+      return row + '</div>';
+    }
+    if (s.away) return '<div class="hx-row"><button type="button" class="hx-b primary" data-act="back"' + dis + '>I\'m back — deal me in</button></div>';
+    if (running) {
+      if (!mp) return '<div class="hx-wait">You\'re in from the next hand</div>';
+      if (mp.folded) return '<div class="hx-wait">Folded — waiting for the next hand</div>';
+      var who = t.seats[h.toAct];
+      return '<div class="hx-wait">' + esc(who ? who.name : 'The next player') + ' is thinking… <span class="hx-cd" data-cd style="margin-left:6px"></span></div>';
+    }
+    // between hands
+    var btns = [];
+    if (host && !t.started) btns.push('<button type="button" class="hx-b primary" data-act="start"' + (t.seats.filter(Boolean).length < 2 ? ' disabled' : '') + '>Start the game</button>');
+    if (s.stack <= 0) btns.push('<button type="button" class="hx-b primary" data-act="rebuy"' + dis + '>Rebuy ' + fmt(t.startStack) + '</button>');
+    if (s.away) btns.push('<button type="button" class="hx-b primary" data-act="back"' + dis + '>I\'m back</button>');
+    else btns.push('<button type="button" class="hx-b" data-act="sitout"' + dis + '>Sit out</button>');
+    return '<div class="hx-row">' + btns.join('') + '</div>';
+  }
+
+  // ─── sending moves and requests ───
+  function armSending() {
+    S.sending = true;
+    clearTimeout(S.sendTimer);
+    S.sendTimer = setTimeout(function () { if (S.sending) { S.sending = false; render(); } }, 8000);
+  }
+  function sendReq(type) {
+    var t = S.table;
+    if (!t) return;
+    if (host) { host.request(uid, me(), type); return; }
+    armSending(); render();
+    DB().setMyPlayer(uid, { sessionId: t.sessionId, name: me(), req: { id: rid(), type: type }, updatedAt: DB().ts() })
+      .catch(function (e) { S.sending = false; S.note = errText(e); render(); });
+  }
+  function sendAction(type, amount) {
+    var t = S.table;
+    if (!t || !t.hand || S.sending) return;
+    var a = { id: rid(), handNo: t.hand.no, type: type, amount: Math.round(Number(amount) || 0) };
+    S.raiseOpen = false;
+    if (host) { host.action(uid, a); return; }
+    armSending(); render();
+    DB().setMyPlayer(uid, { sessionId: t.sessionId, name: me(), action: a, updatedAt: DB().ts() })
+      .catch(function (e) { S.sending = false; S.note = errText(e); render(); });
+  }
+
+  function setRaise(f) {
+    var h = S.table && S.table.hand, L = h && h.legal;
+    if (!L) return;
+    var to;
+    if (f === 'min') to = L.minRaiseTo;
+    else if (f === 'all') to = L.maxRaiseTo;
+    else { var sb = S.table.sb || SB; to = Math.round((L.currentBet + Number(f) * (L.pot + L.toCall)) / sb) * sb; }
+    S.raiseTo = clamp(to, L.minRaiseTo, L.maxRaiseTo);
+    updateRaiseLabels(L);
+  }
+  function updateRaiseLabels(L) {
+    var s = document.getElementById('lxSlider'), v = document.getElementById('lxRaiseVal'), ok = document.getElementById('lxRaiseOk');
+    if (s) s.value = S.raiseTo;
+    if (v) v.textContent = fmt(S.raiseTo);
+    if (ok) ok.textContent = raiseLabel(S.raiseTo, L);
+  }
+
+  function leave() {
+    var t = S.table, mySeat = t ? seatOf(t, uid) : -1;
+    if (host) {
+      if (!confirm('You\'re the host. Leaving closes the table for everyone. Close it now?')) return;
+      var h0 = host; host = null;
+      h0.close().catch(function () {});
+    } else if (t && t.status === 'open' && mySeat >= 0) {
+      if (!confirm('Leave your seat? If you\'re in a hand it will be folded.')) return;
+      sendReq('leave');
+    }
+    closeScreen();
+  }
+
+  function onClick(e) {
+    var b = e.target.closest ? e.target.closest('[data-act]') : null;
+    if (!b || !S.root.contains(b) || b.disabled) return;
+    var a = b.getAttribute('data-act'), t = S.table;
+    if (a === 'leave') return leave();
+    if (a === 'close-screen') return closeScreen();
+    if (a === 'sit') return sendReq('sit');
+    if (a === 'sitout') return sendReq('away');
+    if (a === 'back') return sendReq('back');
+    if (a === 'rebuy') return sendReq('rebuy');
+    if (a === 'start' && host) return host.start();
+    if (a === 'pause' && host) return host.setPaused(true);
+    if (a === 'resume' && host) return host.setPaused(false);
+    if (a === 'close-table' && host) {
+      if (!confirm('Close the table for everyone?')) return;
+      var h1 = host; host = null;
+      h1.close().catch(function () {});
+      return;
+    }
+    if (!t || !t.hand) return;
+    if (a === 'fold' || a === 'check' || a === 'call') return sendAction(a, 0);
+    if (a === 'raise-open') { S.raiseOpen = true; S.raiseTo = t.hand.legal ? t.hand.legal.minRaiseTo : 0; return render(); }
+    if (a === 'raise-cancel') { S.raiseOpen = false; return render(); }
+    if (a === 'q') return setRaise(b.getAttribute('data-f'));
+    if (a === 'raise-ok') return sendAction('raise', S.raiseTo);
+  }
+  function onInput(e) {
+    if (e.target.id !== 'lxSlider') return;
+    var L = S.table && S.table.hand && S.table.hand.legal;
+    if (!L) return;
+    var v = Number(e.target.value), sb = S.table.sb || SB;
+    if (v > L.maxRaiseTo - sb) v = L.maxRaiseTo;
+    S.raiseTo = clamp(v, L.minRaiseTo, L.maxRaiseTo);
+    updateRaiseLabels(L);
+  }
+
+  return { renderEntry: renderEntry, leaveEntry: detachEntry, open: openScreen, _FirebaseDB: FirebaseDB };
 })();
 </script>
 </body>
