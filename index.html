@@ -60,6 +60,24 @@ body::before { content:''; position:fixed; inset:0; background:radial-gradient(e
 
 /* Identity bar */
 .identity-bar { display:flex; align-items:center; justify-content:space-between; padding:10px 16px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); margin-bottom:20px; flex-wrap:wrap; gap:8px; }
+.dev-banner { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:12px 14px; margin:-8px 0 20px; background:rgba(245,158,11,0.08); border:1px solid rgba(245,158,11,0.28); border-radius:var(--radius-sm); font-size:0.86rem; color:var(--text-dim); line-height:1.45; }
+.dev-banner-text { flex:1 1 220px; }
+.dev-banner-text strong { color:var(--text); }
+.dev-card { padding:12px 14px; background:var(--bg); border:1px solid var(--border); border-radius:var(--radius-sm); font-size:0.86rem; color:var(--text-dim); line-height:1.5; }
+.dev-card + .dev-card { margin-top:8px; }
+.dev-card strong { color:var(--text); }
+.dev-row { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.dev-row > div { min-width:0; flex:1 1 180px; }
+.dev-chip { display:inline-block; font-size:0.7rem; padding:2px 7px; border-radius:8px; margin-left:4px; vertical-align:1px; }
+.dev-chip.ok { background:rgba(52,211,153,0.12); color:#34d399; }
+.dev-chip.warn { background:rgba(245,158,11,0.12); color:#f59e0b; }
+.dev-chip.me { background:rgba(99,102,241,0.12); color:#818cf8; }
+.dev-id { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:0.78rem; color:var(--text-muted); word-break:break-all; }
+.dev-steps { margin:8px 0 0; padding-left:20px; }
+.dev-steps li { margin:6px 0; }
+.dev-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+.dev-rules { width:100%; min-height:140px; margin-top:8px; padding:10px; background:var(--surface); color:var(--text-dim); border:1px solid var(--border); border-radius:var(--radius-sm); font:0.72rem/1.4 ui-monospace,Menlo,Consolas,monospace; }
+.dev-sub { font-size:0.75rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:1px; margin:14px 0 6px; }
 .identity-left { display:flex; align-items:center; gap:10px; }
 .admin-toggle { cursor:pointer; padding:6px 14px; border-radius:20px; background:var(--bg); border:1px solid var(--border); color:var(--text-dim); font-size:0.85rem; transition:all 0.2s; }
 .admin-toggle:hover { border-color:var(--accent); color:var(--accent); }
@@ -461,6 +479,7 @@ body::before { content:''; position:fixed; inset:0; background:radial-gradient(e
     </div>
     <span style="font-size:0.8rem;color:var(--text-muted)" id="syncIndicator">☁️ Cloud synced</span>
   </div>
+  <div id="deviceBanner" class="dev-banner" style="display:none"></div>
 
   <!-- Welcome banner (shown after login) -->
   <div id="welcomeBanner" style="display:none"></div>
@@ -786,6 +805,157 @@ try {
   setConnStatus('offline', '⚠️ Offline mode — using local storage only');
 }
 
+// ─── Cloud connector (Firebase; the test bench swaps in a stand-in with the same methods) ───
+const FirebaseCloud = {
+  ready: () => firebaseReady && !!db,
+  // Keep the sign-in this browser already has, so the device stays the same device after a reload
+  signIn() {
+    if (!firebaseCompat || typeof firebaseCompat.auth !== 'function') return Promise.reject({ code: 'auth/unavailable' });
+    const a = firebaseCompat.auth();
+    return new Promise((resolve, reject) => {
+      const off = a.onAuthStateChanged(u => {
+        off();
+        if (u) resolve(u.uid);
+        else a.signInAnonymously().then(c => resolve(c.user.uid), reject);
+      }, reject);
+    });
+  },
+  get: path => db.doc(path).get().then(s => (s.exists ? s.data() : null)),
+  set: (path, d) => db.doc(path).set(d),
+  del: path => db.doc(path).delete(),
+  list: (col, newestBy, limit) => {
+    let q = db.collection(col);
+    if (newestBy) q = q.orderBy(newestBy, 'desc');
+    if (limit) q = q.limit(limit);
+    return q.get().then(qs => qs.docs.map(d => ({ id: d.id, data: d.data() })));
+  }
+};
+const Cloud = window.__APC_TEST_CLOUD || FirebaseCloud;
+function isDenied(e) { return /permission-denied/.test(String((e && e.code) || '')) || /insufficient permissions/i.test(String((e && e.message) || '')); }
+function withTimeout(p, ms) { return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej({ code: 'timeout', message: 'Timed out' }), ms))]); }
+function nowIso() { return new Date().toISOString(); }
+
+// ─── This device ───
+// Every device signs in anonymously. Only devices the owner has approved may change club data,
+// host the live table or make backups.
+// state: checking | approved | not-approved | old-rules (new database rules not published yet) | no-signin | offline
+const device = { uid: null, state: 'checking', role: null, name: '', err: '', requested: false };
+let deviceSignInP = null, deviceCheckP = null, devicePollTimer = null;
+function deviceSignIn() {
+  if (!Cloud.ready()) return Promise.reject({ code: 'unavailable' });
+  if (!deviceSignInP) deviceSignInP = withTimeout(Cloud.signIn(), 12000).then(u => { device.uid = u; return u; }, e => { deviceSignInP = null; throw e; });
+  return deviceSignInP;
+}
+window.APC_signIn = deviceSignIn; // the live table signs in through the same call, so it is the same device
+function checkDevice() {
+  if (!deviceCheckP) deviceCheckP = doCheckDevice().then(r => { deviceCheckP = null; return r; }, e => { deviceCheckP = null; throw e; });
+  return deviceCheckP;
+}
+async function doCheckDevice() {
+  const before = device.state + '|' + device.role;
+  if (!Cloud.ready()) device.state = 'offline';
+  else {
+    try {
+      await deviceSignIn();
+      try {
+        const a = await Cloud.get('approved/' + device.uid);
+        if (a && (a.role === 'owner' || a.role === 'mod')) { device.state = 'approved'; device.role = a.role; device.name = a.name || ''; }
+        else { device.state = 'not-approved'; device.role = null; device.name = ''; }
+      } catch (e) {
+        // the old rules don't know about approved devices at all
+        if (isDenied(e)) { device.state = 'old-rules'; device.role = null; }
+        else if (device.state === 'checking') device.state = 'offline';
+      }
+      if (device.state === 'not-approved' && isOwner()) await tryFirstOwnerDevice();
+      if (device.state === 'not-approved') {
+        try { device.requested = !!(await Cloud.get('deviceRequests/' + device.uid)); } catch (e) {}
+      }
+    } catch (e) {
+      device.err = String((e && (e.code || e.message)) || 'error');
+      if (/network|timeout|unavailable/i.test(device.err)) { if (device.state === 'checking') device.state = 'offline'; }
+      else { device.state = 'no-signin'; device.role = null; }
+    }
+  }
+  if (before !== device.state + '|' + device.role) onDeviceChange(before);
+  else paintDeviceBanner();
+  return device;
+}
+// The security rules name the owner's first device; that device approves itself once
+async function tryFirstOwnerDevice() {
+  const nm = (data.admin && data.admin.ownerName) || 'Srikanth';
+  try {
+    await Cloud.set('approved/' + device.uid, { name: nm, role: 'owner', approvedAt: nowIso(), approvedBy: 'first owner device', device: deviceLabel() });
+    device.state = 'approved'; device.role = 'owner'; device.name = nm;
+  } catch (e) { /* not the device built into the rules */ }
+}
+function onDeviceChange(before) {
+  if (device.state === 'approved' && before.indexOf('checking') !== 0) showToast('✅ This device is approved — changes save to the club cloud');
+  if (device.state === 'not-approved' && before.indexOf('approved') === 0) showToast('🔒 This device is no longer approved to make changes');
+  paintDeviceBanner();
+  refreshUI(); // what you can change depends on this
+  const adminTab = document.getElementById('tab-admin');
+  if (adminTab && adminTab.style.display !== 'none' && isOwner()) renderAdminPanel();
+  if (device.state === 'approved') { stopDevicePoll(); migratePinsIfNeeded(); }
+  else if (device.state === 'not-approved' && device.requested) startDevicePoll();
+}
+function startDevicePoll() {
+  if (devicePollTimer) return;
+  devicePollTimer = setInterval(() => {
+    if (device.state !== 'not-approved') return stopDevicePoll();
+    if (document.visibilityState === 'visible') checkDevice();
+  }, 20000);
+}
+function stopDevicePoll() { clearInterval(devicePollTimer); devicePollTimer = null; }
+// came back online / back to the app after starting without a connection: check this device again
+function recheckIfOffline() { if (device.state === 'offline' && Cloud.ready()) checkDevice(); }
+window.addEventListener('online', recheckIfOffline);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') recheckIfOffline(); });
+function deviceLabel() {
+  const ua = navigator.userAgent || '';
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'Device';
+  const br = /Edg\//.test(ua) ? 'Edge' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'browser';
+  let app = false;
+  try { app = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; } catch (e) {}
+  return os + ' · ' + br + (app ? ' (home-screen app)' : '');
+}
+function shortId(u) { return u ? u.slice(0, 4) + '…' + u.slice(-4) : '—'; }
+function ownerFirstName() { return (data.admin && data.admin.ownerName) || 'the owner'; }
+
+// Banner under the login bar for an owner or moderator on a device that isn't approved yet
+function paintDeviceBanner() {
+  const el = document.getElementById('deviceBanner');
+  if (!el) return;
+  if (!(isAdminAny() && device.state === 'not-approved')) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  const own = ownerFirstName();
+  let html;
+  if (device.requested) {
+    html = `<div class="dev-banner-text"><strong>⏳ Waiting for approval.</strong> ${escapeHtml(own)} can approve this ${isOwner() ? 'device' : 'phone'} in Admin › Device security. Until then you can look around, but changes are switched off.</div>
+      <button class="btn btn-outline btn-sm" onclick="checkDevice()">Check now</button>`;
+  } else if (isOwner()) {
+    html = `<div class="dev-banner-text"><strong>🔒 This device can't make changes yet.</strong> Approve it from one of your approved devices, or set it up in Admin › Device security.</div>
+      <button class="btn btn-primary btn-sm" onclick="requestDeviceApproval()">Ask to approve</button>`;
+  } else {
+    html = `<div class="dev-banner-text"><strong>🔒 This phone can't make changes yet.</strong> ${escapeHtml(own)} needs to approve it once. Until then you can look around.</div>
+      <button class="btn btn-primary btn-sm" onclick="requestDeviceApproval()">Ask ${escapeHtml(own)} to approve</button>`;
+  }
+  el.innerHTML = html;
+  el.style.display = '';
+}
+function escapeHtml(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+window.checkDevice = checkDevice;
+window.requestDeviceApproval = async function () {
+  if (!isAdminAny()) return;
+  try {
+    await deviceSignIn();
+    await Cloud.set('deviceRequests/' + device.uid, { name: adminName, role: adminRole, at: nowIso(), device: deviceLabel() });
+    device.requested = true;
+    paintDeviceBanner(); startDevicePoll();
+    showToast('📨 Request sent — ' + ownerFirstName() + ' can approve it in Admin');
+  } catch (e) {
+    showToast(isDenied(e) ? '⚠️ Couldn\'t send the request' : '⚠️ No connection — try again');
+  }
+};
+
 // ─── Connection Status ───
 function setConnStatus(state, msg) {
   const el = document.getElementById('connStatus');
@@ -893,22 +1063,48 @@ function saveLocal() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
 }
 
-async function saveToCloud() {
-  if (!firebaseReady || !db) return;
+// What goes to the cloud: the club data plus the member and moderator name lists the security rules check
+function cloudCopy() {
+  const mods = (data.admin && data.admin.mods) || [];
+  const copy = JSON.parse(JSON.stringify(data));
+  copy.playerNames = (data.players || []).map(p => p.name);
+  copy.modNames = mods.map(m => m && m.name).filter(Boolean);
+  copy.lastModified = nowIso();
+  copy._updatedBy = 'web-app';
+  return copy;
+}
+
+let cloudSaveChain = Promise.resolve();
+function saveToCloud() {
+  // one save at a time, in order, so an older copy never lands after a newer one
+  const run = cloudSaveChain.then(doSaveToCloud, doSaveToCloud);
+  cloudSaveChain = run.then(() => {}, () => {});
+  return run;
+}
+async function doSaveToCloud() {
+  if (!Cloud.ready()) return false;
+  try { await deviceSignIn(); } catch (e) { /* not signed in: only the old open rules would accept this */ }
+  const snapshot = cloudCopy();
   try {
     suppressRemoteUpdate = true;
-    await db.doc(FIRESTORE_DOC).set({
-      ...data,
-      lastModified: new Date().toISOString(),
-      _updatedBy: 'web-app'
-    });
+    await Cloud.set(FIRESTORE_DOC, snapshot);
     setTimeout(() => { suppressRemoteUpdate = false; }, 2000);
     setConnStatus('online', '☁️ Connected to Firebase');
-  } catch(e) {
-    console.warn('Cloud save failed:', e);
-    setConnStatus('offline', '⚠️ Cloud save failed');
-    showToast('⚠️ Cloud save failed — check Firestore rules');
+    recheckIfOffline();
+    maybeHourlyBackup(snapshot);
+    return true;
+  } catch (e) {
     suppressRemoteUpdate = false;
+    console.warn('Cloud save failed:', e);
+    if (isDenied(e)) {
+      setConnStatus('offline', '🔒 Not saved to the cloud — this device isn\'t approved');
+      if (isAdminAny()) showToast('🔒 Not saved to the cloud — this device isn\'t approved yet');
+      if (device.state !== 'old-rules') checkDevice();
+    } else {
+      setConnStatus('offline', '⚠️ Cloud save failed');
+      if (isAdminAny()) showToast('⚠️ Cloud save failed — check your connection');
+    }
+    return false;
   }
 }
 
@@ -922,10 +1118,9 @@ function saveData() {
 }
 
 async function loadFromCloud() {
-  if (!firebaseReady || !db) return null;
+  if (!Cloud.ready()) return null;
   try {
-    const snap = await db.doc(FIRESTORE_DOC).get();
-    if (snap.exists) return snap.data();
+    return await Cloud.get(FIRESTORE_DOC);
   } catch(e) {
     console.warn('Cloud load failed:', e);
   }
@@ -934,27 +1129,143 @@ async function loadFromCloud() {
 
 function listenToCloud() { /* disabled — inline listener with security checks */ }
 
-// Pull the latest PINs + moderator list from the cloud (read-only, local save only).
-// Lets a player/moderator log in with a PIN the owner set on another device,
-// even if this page was already open. Returns true if anything changed.
-async function refreshPinsFromCloud() {
-  if (!firebaseReady || !db) return false;
+// ─── Locked cloud backups ───
+// The first save each hour also stores a full copy under backups/. The rules let approved devices
+// add copies but nobody can change or delete one, so a bad save can always be undone.
+const BACKUP_MARK = 'apc_cloud_backup_hour';
+function stamp(d, withSeconds) {
+  const p = n => String(n).padStart(2, '0');
+  return toLocalDateStr(d) + '_' + p(d.getHours()) + (withSeconds ? p(d.getMinutes()) + p(d.getSeconds()) : '');
+}
+async function writeBackup(id, snapshot, kind) {
+  const meta = {
+    at: nowIso(), kind, by: adminName || device.name || 'app',
+    txns: (snapshot.transactions || []).length, players: (snapshot.players || []).length,
+    settlements: (snapshot.settlements || []).length
+  };
+  await Cloud.set('backups/' + id, Object.assign({}, meta, { data: snapshot }));
+  await Cloud.set('backupIndex/' + id, meta);
+  return meta;
+}
+async function maybeHourlyBackup(snapshot) {
+  if (device.state !== 'approved') return;
+  const id = stamp(new Date());
+  try { if (localStorage.getItem(BACKUP_MARK) === id) return; localStorage.setItem(BACKUP_MARK, id); } catch (e) {}
+  try { await writeBackup(id, snapshot, 'hourly'); }
+  catch (e) { /* another device already made this hour's copy */ }
+}
+
+// ─── Player PINs ───
+// PINs live in pins/{player name}. Anyone on the club list can set their own PIN once; only an
+// approved owner device can change or reset one. Once moved there (pinsMigrated), that is the only source.
+let pinsCache = null;
+function pinNameOk(name) { return !!name && name.indexOf('/') < 0 && name !== (data.admin && data.admin.ownerName); }
+async function fetchPins() {
+  if (!Cloud.ready()) return null;
   try {
-    const cloud = await loadFromCloud();
-    if (!cloud || !Array.isArray(cloud.players) || cloud.players.length === 0) return false;
-    // Only trust the cloud copy if it is at least as new as ours (avoids undoing a change still uploading)
-    if (!cloud.lastModified || (data.lastModified && cloud.lastModified < data.lastModified)) return false;
-    let changed = false;
-    data.players.forEach(p => {
+    const list = await Cloud.list('pins');
+    const m = {};
+    list.forEach(d => { if (d.data && typeof d.data.hash === 'string' && d.data.name === d.id) m[d.id] = d.data.hash; });
+    pinsCache = m;
+    return m;
+  } catch (e) { return null; } // the old rules don't allow reading pins
+}
+// Bring the PINs from the pins store (and, before they moved, from the club data) into the player list
+function mergePins(pins, cloud) {
+  let changed = false;
+  const migrated = !!(data.pinsMigrated || (cloud && cloud.pinsMigrated));
+  const trustCloud = !!(cloud && Array.isArray(cloud.players) && cloud.players.length && cloud.lastModified &&
+    !(data.lastModified && cloud.lastModified < data.lastModified));
+  data.players.forEach(p => {
+    if (!pinNameOk(p.name)) return;
+    let want;
+    if (pins && pins[p.name]) want = pins[p.name];
+    else if (pins && migrated) want = undefined;
+    else if (trustCloud) {
       const cp = cloud.players.find(c => c.name === p.name);
       if (!cp) return;
-      const cloudHash = (cp.pinHash && !String(cp.pinHash).startsWith('v4_')) ? cp.pinHash : undefined;
-      if (cloudHash !== p.pinHash) {
-        if (cloudHash) p.pinHash = cloudHash; else delete p.pinHash;
-        changed = true;
-      }
+      want = (cp.pinHash && !String(cp.pinHash).startsWith('v4_')) ? cp.pinHash : undefined;
+    } else return;
+    if (want !== p.pinHash) {
+      if (want) p.pinHash = want; else delete p.pinHash;
+      changed = true;
+    }
+  });
+  return changed;
+}
+// Save one player's PIN. Returns { ok, club } — club: the club data must be saved too (old rules)
+async function savePlayerPin(name, hash) {
+  if (!Cloud.ready()) return { ok: true, club: true };          // offline mode: this device only
+  try { await (deviceCheckP || Promise.resolve()); } catch (e) {}
+  try {
+    await deviceSignIn();
+    await Cloud.set('pins/' + name, { name, hash, setAt: nowIso(), setBy: adminName || name });
+    if (pinsCache) pinsCache[name] = hash;
+    return { ok: true, club: device.state === 'approved' };
+  } catch (e) {
+    if (!isDenied(e)) return { ok: false, msg: 'No connection — try again.' };
+    if (device.state === 'old-rules' || device.state === 'no-signin') return { ok: true, club: true }; // PINs still live in the club data
+    const isModName = getMods().some(m => m.name === name);
+    if (isModName && device.state !== 'approved') return { ok: false, msg: 'Moderator PINs are set by ' + ownerFirstName() + ' (Admin › Player PINs).' };
+    return { ok: false, msg: name + ' already has a PIN. Ask ' + ownerFirstName() + ' to reset it first.' };
+  }
+}
+// Remove PINs from the pins store (owner reset). Returns { ok, msg }
+async function removePlayerPins(names) {
+  if (!Cloud.ready()) return { ok: true };
+  const pins = await fetchPins();
+  if (!pins) return device.state === 'old-rules' || device.state === 'no-signin' ? { ok: true } : { ok: false, msg: '⚠️ No connection — PIN not reset' };
+  try {
+    for (const n of names) {
+      if (!pins[n]) continue;
+      await Cloud.del('pins/' + n);
+      delete pins[n];
+    }
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, msg: isDenied(e) ? '🔒 Only an approved owner device can reset PINs' : '⚠️ No connection — PIN not reset' };
+  }
+}
+// Once, from an approved owner device: copy the PINs that are still in the club data into the pins store
+let migratingPins = false;
+async function migratePinsIfNeeded() {
+  if (!startupSynced || migratingPins || data.pinsMigrated || device.state !== 'approved' || device.role !== 'owner') return;
+  migratingPins = true;
+  try {
+    // start from the newest club data, and pick up PINs set on other phones before the move
+    const cloud = await loadFromCloud();
+    if (cloud && Array.isArray(cloud.players) && cloud.players.length && cloud.lastModified && (!data.lastModified || cloud.lastModified > data.lastModified)) {
+      data = cloud; ensureAdmin(data);
+    }
+    if (cloud && Array.isArray(cloud.players)) cloud.players.forEach(cp => {
+      const p = data.players.find(x => x.name === cp.name);
+      if (p && !p.pinHash && cp.pinHash && !String(cp.pinHash).startsWith('v4_')) p.pinHash = cp.pinHash;
     });
-    if (cloud.admin && Array.isArray(cloud.admin.mods)) {
+    if (!(await saveToCloud())) return;   // the rules check names against the member list saved with the club data
+    const pins = await fetchPins();
+    if (!pins) return;
+    for (const p of data.players) {
+      if (!pinNameOk(p.name) || !p.pinHash || pins[p.name]) continue;
+      await Cloud.set('pins/' + p.name, { name: p.name, hash: p.pinHash, setAt: nowIso(), setBy: 'moved from club data' });
+      pins[p.name] = p.pinHash;
+    }
+    data.pinsMigrated = true;
+    saveData();
+  } catch (e) { console.warn('Moving PINs failed — will try again next time', e); }
+  finally { migratingPins = false; }
+}
+
+// Pull the latest PINs + moderator list from the cloud (read-only, local save only).
+// Lets a player/moderator log in with a PIN set on another device,
+// even if this page was already open. Returns true if anything changed.
+async function refreshPinsFromCloud() {
+  if (!Cloud.ready()) return false;
+  try {
+    const [cloud, pins] = await Promise.all([loadFromCloud(), fetchPins()]);
+    if (cloud && cloud.pinsMigrated && !data.pinsMigrated) data.pinsMigrated = true;
+    let changed = mergePins(pins, cloud);
+    const trustCloud = !!(cloud && cloud.lastModified && !(data.lastModified && cloud.lastModified < data.lastModified));
+    if (trustCloud && cloud.admin && Array.isArray(cloud.admin.mods)) {
       const cloudMods = cloud.admin.mods.filter(m => m && m.name && m.name !== 'Hari');
       const a = cloudMods.map(m => m.name).sort().join('|');
       const b = (data.admin.mods || []).map(m => m.name).sort().join('|');
@@ -970,10 +1281,13 @@ async function refreshPinsFromCloud() {
 
 let data = loadLocal();
 ensureAdmin(data);
+let startupSynced = false; // nothing saves on its own until the cloud copy has been loaded
 
 // On startup: sync with cloud smartly
 (async () => {
-  if (firebaseReady) {
+  await Promise.resolve(); // let the rest of the app finish loading first
+  if (Cloud.ready()) {
+    checkDevice();
     try {
       const cloud = await loadFromCloud();
       if (cloud && cloud.players && cloud.players.length > 0) {
@@ -986,16 +1300,24 @@ ensureAdmin(data);
           ensureAdmin(data);
           saveLocal();
         }
+        if (cloud.pinsMigrated) data.pinsMigrated = true;
       }
+      if (mergePins(await fetchPins(), null)) saveLocal();
     } catch(e) { console.warn('Cloud sync failed:', e); }
   }
+  startupSynced = true;
   refreshUI();
+  // the login list may have been opened before the club data arrived: show it again with everyone in it
+  if (!isLoggedIn() && (adminPinMode === 'choose-role' || adminPinMode === 'owner-setup-name') && hasOwner()) toggleAdmin(true);
+  if (Cloud.ready()) { try { await checkDevice(); } catch (e) {} migratePinsIfNeeded(); }
 })();
 
 let pendingImportData = null;
 
 // ─── Utility ───
 function showToast(msg) {
+  // the generic "admin only" messages, shown to an owner/moderator whose device isn't approved yet
+  if (/^🔒 (Admin access required|Login as Owner or Moderator)/.test(msg) && isAdminAny() && device.state === 'not-approved') msg = '🔒 This device isn\'t approved to make changes yet';
   const t = document.getElementById('toast');
   t.textContent = msg;
   t.classList.add('show');
@@ -2123,6 +2445,7 @@ let adminName = null;
 let adminPinMode = null;
 let pendingModName = '';
 let pendingDestructiveAction = null;
+let pinSaving = false;
 
 // Require PIN re-entry for destructive actions
 function requirePinConfirm(title, callback) {
@@ -2200,8 +2523,16 @@ function isMod() { return adminRole === 'mod'; }
 function isAdminAny() { return adminRole === 'owner' || adminRole === 'mod'; }
 function isPlayerOnly() { return adminRole === 'player'; }
 function isLoggedIn() { return adminRole !== null; }
-function canWrite() { return isAdminAny(); /* only owner and moderators can write */ }
+// only the owner and moderators can write — and only from a device the owner has approved
+function canWrite() { return isAdminAny() && device.state !== 'not-approved'; }
 
+// Add to the audit log without saving now (it goes up with the next change). Used for device approvals,
+// so approving a phone never overwrites what a moderator is entering on another phone at the same time.
+function noteAdminAction(action) {
+  if (!data.admin.auditLog) data.admin.auditLog = [];
+  data.admin.auditLog.push({ timestamp: new Date().toISOString(), actor: adminName || 'Unknown', role: adminRole || 'unknown', action });
+  if (data.admin.auditLog.length > 200) data.admin.auditLog.splice(0, data.admin.auditLog.length - 200);
+}
 function logAdminAction(action) {
   if (!data.admin.auditLog) data.admin.auditLog = [];
   data.admin.auditLog.push({ timestamp: new Date().toISOString(), actor: adminName || 'Unknown', role: adminRole || 'unknown', action });
@@ -2378,28 +2709,33 @@ window.adminResetPlayerPin = function(name) {
   if (!confirm(`Reset PIN for ${name}? They will need to set a new one.`)) return;
   const player = data.players.find(p => p.name === name);
   if (player) {
-    delete player.pinHash;
-    saveData();
-    logAdminAction(`Reset PIN for player "${name}"`);
-    renderAdminPanel();
-    renderPlayers();
-    showToast(`🔑 PIN reset for ${name}`);
+    removePlayerPins([name]).then(r => {
+      if (!r.ok) return showToast(r.msg);
+      delete player.pinHash;
+      logAdminAction(`Reset PIN for player "${name}"`); // also saves
+      renderAdminPanel();
+      renderPlayers();
+      showToast(`🔑 PIN reset for ${name}`);
+    });
   }
 };
 
 window.wipeAllPlayerPins = function() {
   if (!isOwner()) return showToast('🔒 Owner only');
   if (!confirm('Reset ALL player PINs?\n\nEveryone (except you) will need to set new PINs.\n\nProceed?')) return;
-  data.players.forEach(p => {
-    if (p.name !== data.admin.ownerName) delete p.pinHash;
+  const names = data.players.map(p => p.name).filter(n => n !== data.admin.ownerName);
+  removePlayerPins(names).then(r => {
+    if (!r.ok) return showToast(r.msg);
+    data.players.forEach(p => {
+      if (p.name !== data.admin.ownerName) delete p.pinHash;
+    });
+    // Also clear all mod PINs
+    data.admin.mods = [];
+    logAdminAction('Wiped all player and moderator PINs'); // also saves
+    renderAdminPanel();
+    renderPlayers();
+    showToast('🔓 All PINs reset — everyone needs to set new ones');
   });
-  // Also clear all mod PINs
-  data.admin.mods = [];
-  saveData();
-  logAdminAction('Wiped all player and moderator PINs');
-  renderAdminPanel();
-  renderPlayers();
-  showToast('🔓 All PINs reset — everyone needs to set new ones');
 };
 
 window.clearLockout = function() {
@@ -2521,19 +2857,32 @@ window.submitPin = function() {
     showToast('👑 Owner PIN reset!');
 
   } else if (adminPinMode === 'player-setup') {
-    const player = data.players.find(p => p.name === pendingModName);
+    const setupName = pendingModName;
+    const player = data.players.find(p => p.name === setupName);
     if (player) {
       const emailInput = document.getElementById('playerSetupEmail');
         const email = emailInput ? emailInput.value.trim() : '';
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { err.textContent = 'Invalid email format.'; emailInput && emailInput.focus(); return; }
-      err.textContent = 'Setting up...';
-      const setupName = pendingModName;
-      player.pinHash = hashPin(pin, 'player_' + setupName);
-      if (email) player.email = email;
-      saveData();
-      cancelAdminPin(); renderPlayers();
-      if (typeof renderAdminPanel === 'function' && isOwner()) renderAdminPanel();
-      showToast(`🔑 PIN set for ${setupName}!`);
+      if (pinSaving) return;
+      pinSaving = true;
+      err.textContent = 'Saving...';
+      const hash = hashPin(pin, 'player_' + setupName);
+      savePlayerPin(setupName, hash).then(res => {
+        pinSaving = false;
+        const stillOpen = adminPinMode === 'player-setup' && pendingModName === setupName;
+        if (!res.ok) { if (stillOpen) { err.textContent = res.msg; clearPinInputs(); } return; }
+        player.pinHash = hash;
+        if (email) player.email = email;
+        if (res.club) saveData(); else saveLocal();
+        if (stillOpen) cancelAdminPin();
+        renderPlayers();
+        if (typeof renderAdminPanel === 'function' && isOwner()) renderAdminPanel();
+        showToast(`🔑 PIN set for ${setupName}!`);
+      }, e => {
+        pinSaving = false;
+        console.error('PIN save error:', e);
+        err.textContent = 'Something went wrong — please try again.'; clearPinInputs();
+      });
     }
 
   } else if (adminPinMode === 'player-login') {
@@ -2691,17 +3040,26 @@ function updateAdminUI() {
     badge.style.display = 'none';
   }
   if (adminTab) adminTab.style.display = isOwner() ? '' : 'none';
+  // the owner's first device approves itself once the rules naming it are published
+  if (isOwner() && device.state === 'not-approved' && !device.ownerTried) { device.ownerTried = true; checkDevice(); }
+  paintDeviceBanner();
 }
 
+// An owner or moderator on a device that isn't approved yet can look but not change anything
+function deviceBlocked() {
+  if (!(isAdminAny() && device.state === 'not-approved')) return false;
+  showToast('🔒 This device isn\'t approved to make changes yet');
+  return true;
+}
 function requireAdmin() {
-  if (isAdminAny()) return true;
+  if (isAdminAny()) return !deviceBlocked();
   showToast('🔒 Admin access required');
   toggleAdmin();
   return false;
 }
 
 function requireOwner() {
-  if (isOwner()) return true;
+  if (isOwner()) return !deviceBlocked();
   showToast('👑 Owner access required');
   if (!isAdminAny()) toggleAdmin();
   return false;
@@ -2717,6 +3075,9 @@ function renderAdminPanel() {
   const mods = getMods();
   const log = getAuditLog().reverse().slice(0, 50);
   let html = '';
+
+  // Device security (filled in by paintDeviceAdmin)
+  html += '<div style="margin-bottom:24px"><div class="section-title" style="margin-bottom:12px"><span class="icon">🔐</span> Device security</div><div id="deviceAdminBox"></div></div>';
 
   // Settings section
   html += '<div style="margin-bottom:24px">';
@@ -2789,6 +3150,8 @@ function renderAdminPanel() {
   html += '<button class="btn btn-outline btn-sm" onclick="clearLockout()" style="font-size:0.78rem">🔓 Clear Lockout</button>';
   html += '</div>';
   html += '</div>';
+  // Cloud backups (filled in by paintDeviceAdmin)
+  html += '<div style="margin-bottom:24px;border-top:1px solid var(--border);padding-top:20px"><div class="section-title" style="margin-bottom:12px"><span class="icon">🗄️</span> Cloud backups</div><div id="backupAdminBox"></div></div>';
   html += '<div><div class="section-title" style="margin-bottom:12px;border-top:1px solid var(--border);padding-top:20px"><span class="icon">📝</span> Admin Audit Log</div>';
   if (log.length === 0) {
     html += '<p style="color:var(--text-dim);font-size:0.9rem">No admin actions recorded yet.</p>';
@@ -2812,9 +3175,333 @@ function renderAdminPanel() {
     const ownerLower = (data.admin.ownerName || '').toLowerCase();
     getPlayerNames().forEach(n => { if (!modNames.includes(n.toLowerCase()) && n.toLowerCase() !== ownerLower) sel.innerHTML += `<option value="${n}">${n}</option>`; });
   }
+  paintDeviceAdmin();
+  loadDeviceAdmin();
+}
+
+// ─── Admin › Device security and Cloud backups ───
+const devAdmin = { loadedAt: 0, loading: false, requests: [], approved: [], backups: [], err: '', showRules: false };
+async function loadDeviceAdmin(force) {
+  if (!isOwner()) return;
+  if (device.state !== 'approved') { paintDeviceAdmin(); return; }
+  if (devAdmin.loading || (!force && Date.now() - devAdmin.loadedAt < 1500)) { paintDeviceAdmin(); return; }
+  devAdmin.loading = true;
+  // keep the lists fresh while the Admin tab is open (new approval requests show up on their own)
+  if (!devAdmin.timer) devAdmin.timer = setInterval(() => {
+    const t = document.getElementById('tab-admin');
+    if (t && t.style.display !== 'none' && document.visibilityState === 'visible' && isOwner() && device.state === 'approved') loadDeviceAdmin(true);
+  }, 20000);
+  try {
+    const owner = device.role === 'owner';
+    const [reqs, appr, bks] = await Promise.all([
+      owner ? Cloud.list('deviceRequests') : Promise.resolve([]),
+      owner ? Cloud.list('approved') : Promise.resolve([]),
+      Cloud.list('backupIndex', 'at', 30)
+    ]);
+    devAdmin.requests = reqs; devAdmin.approved = appr; devAdmin.backups = bks; devAdmin.err = '';
+    devAdmin.loadedAt = Date.now();
+    // PINs players set on their own phones since this page loaded
+    if (mergePins(await fetchPins(), null)) { saveLocal(); devAdmin.loading = false; renderAdminPanel(); return; }
+  } catch (e) {
+    devAdmin.err = isDenied(e) ? 'This device can\'t read the device list.' : 'No connection — couldn\'t load the lists.';
+  }
+  devAdmin.loading = false;
+  paintDeviceAdmin();
+}
+function fmtWhen(iso) {
+  if (!iso) return '';
+  try { return new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+  catch (e) { return iso; }
+}
+function paintDeviceAdmin() {
+  const box = document.getElementById('deviceAdminBox'), bbox = document.getElementById('backupAdminBox');
+  if (!box) return;
+  const st = device.state;
+  const idLine = device.uid ? `<div class="dev-id" style="margin-top:4px">Device ID: ${escapeHtml(device.uid)}</div>` : '';
+  let h = '';
+  if (st === 'checking') {
+    h = '<div class="dev-card">Checking this device…</div>';
+  } else if (st === 'offline') {
+    h = `<div class="dev-card">📴 Can't reach the club database right now.<div class="dev-actions"><button class="btn btn-outline btn-sm" onclick="checkDevice()">Check again</button></div></div>`;
+  } else if (st === 'no-signin') {
+    h = `<div class="dev-card"><strong>⚠️ This device couldn't sign in to the club database</strong> <span class="dev-id">(${escapeHtml(device.err)})</span>
+      <ol class="dev-steps">
+        <li>Firebase console → <strong>Authentication</strong> → <strong>Sign-in method</strong> → turn on <strong>Anonymous</strong>.</li>
+        <li>Still failing? Google Cloud console → APIs &amp; Services → Credentials → the Browser key → also allow <strong>Identity Toolkit API</strong> and <strong>Token Service API</strong>.</li>
+      </ol>
+      <div class="dev-actions"><button class="btn btn-outline btn-sm" onclick="retryDeviceSignIn()">Try again</button></div></div>`;
+  } else if (st === 'old-rules' || st === 'not-approved') {
+    h = `<div class="dev-card"><strong>This device</strong> <span class="dev-chip warn">${st === 'old-rules' ? 'Protection is off' : 'Not approved'}</span><br>${escapeHtml(deviceLabel())}${idLine}`;
+    if (st === 'old-rules') {
+      h += `<p style="margin:10px 0 0">Right now anyone who finds the database address can change the club data. Switch the protection on:</p>
+        <ol class="dev-steps">
+          <li>Tap <strong>Copy security rules</strong>. This device is written into them as your first owner device.</li>
+          <li>Firebase console → <strong>Firestore Database</strong> → <strong>Rules</strong>. Replace everything with what you copied and tap <strong>Publish</strong>.</li>
+          <li>Come back here and tap <strong>Check again</strong>.</li>
+        </ol>`;
+    } else {
+      h += `<p style="margin:10px 0 0">The protection is on, but this device isn't approved. If one of your other devices is approved, tap <strong>Ask to approve</strong> and approve it there. Otherwise copy the rules on this device and publish them again — that makes this your owner device.</p>`;
+    }
+    h += '<div class="dev-actions">';
+    if (st === 'not-approved') h += `<button class="btn btn-primary btn-sm" onclick="requestDeviceApproval()">${device.requested ? 'Ask again' : 'Ask to approve'}</button>`;
+    h += `<button class="btn ${st === 'old-rules' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="copySecurityRules()">📋 Copy security rules</button>`;
+    h += '<button class="btn btn-outline btn-sm" onclick="checkDevice()">Check again</button></div>';
+    if (devAdmin.showRules && device.uid) h += `<textarea class="dev-rules" readonly onclick="this.select()" aria-label="Security rules">${escapeHtml(securityRulesText(device.uid))}</textarea>`;
+    h += '</div>';
+  } else if (st === 'approved') {
+    h = `<div class="dev-card"><strong>This device</strong> <span class="dev-chip ok">Approved · ${device.role === 'owner' ? 'owner' : 'moderator'}</span><br>${escapeHtml(deviceLabel())}${idLine}
+      <p style="margin:8px 0 0">Only approved devices can change club data, host the live table or make backups. Everyone else can look, and set their own PIN once.</p></div>`;
+    if (device.role === 'owner') {
+      h += '<div class="dev-sub">Waiting for approval</div>';
+      if (devAdmin.loading && !devAdmin.loadedAt) h += '<div class="dev-card">Loading…</div>';
+      else if (!devAdmin.requests.length) h += '<div class="dev-card">No requests. When a moderator opens the app on a new phone, they tap <strong>Ask to approve</strong> and it shows up here.</div>';
+      else devAdmin.requests.forEach(r => {
+        const d = r.data || {}, nm = d.name || '?';
+        const asRole = nm === data.admin.ownerName ? 'owner' : 'moderator';
+        h += `<div class="dev-card"><div class="dev-row"><div><strong>${escapeHtml(nm)}</strong> <span class="dev-chip warn">wants ${asRole} access</span><br>${escapeHtml(d.device || 'Device')} · asked ${escapeHtml(fmtWhen(d.at))}<div class="dev-id">${escapeHtml(shortId(r.id))}</div></div>
+          <div style="flex:0 0 auto;display:flex;gap:6px"><button class="btn btn-primary btn-sm" onclick="approveDevice('${r.id}')">Approve</button><button class="btn btn-outline btn-sm" onclick="dismissDeviceRequest('${r.id}')">Dismiss</button></div></div></div>`;
+      });
+      h += '<div class="dev-sub">Approved devices</div>';
+      const list = devAdmin.approved.slice().sort((a, b) => String((a.data || {}).approvedAt || '').localeCompare(String((b.data || {}).approvedAt || '')));
+      if (!list.length && devAdmin.loadedAt) h += '<div class="dev-card">None listed.</div>';
+      list.forEach(a => {
+        const d = a.data || {}, mine = a.id === device.uid;
+        h += `<div class="dev-card"><div class="dev-row"><div><strong>${escapeHtml(d.name || '?')}</strong> <span class="dev-chip ok">${d.role === 'owner' ? 'owner' : 'moderator'}</span>${mine ? '<span class="dev-chip me">this device</span>' : ''}<br>${escapeHtml(d.device || 'Device')} · approved ${escapeHtml(fmtWhen(d.approvedAt))}<div class="dev-id">${escapeHtml(shortId(a.id))}</div></div>
+          <div style="flex:0 0 auto"><button class="btn btn-danger btn-sm" onclick="removeApprovedDevice('${a.id}')">Remove</button></div></div></div>`;
+      });
+      h += '<div class="dev-actions"><button class="btn btn-outline btn-sm" onclick="copySecurityRules()">📋 Copy security rules</button></div>';
+      if (devAdmin.showRules && device.uid) h += `<textarea class="dev-rules" readonly onclick="this.select()" aria-label="Security rules">${escapeHtml(securityRulesText(device.uid))}</textarea>`;
+    }
+    if (devAdmin.err) h += `<div class="dev-card" style="margin-top:8px">⚠️ ${escapeHtml(devAdmin.err)}</div>`;
+  }
+  box.innerHTML = h;
+
+  if (!bbox) return;
+  let b = '<p style="color:var(--text-dim);font-size:0.86rem;margin:0 0 10px;line-height:1.5">While changes are being made, a full copy of the club data is kept in the cloud once an hour. Nobody can change or delete these copies — not even from an approved device.</p>';
+  if (st !== 'approved') {
+    b += '<div class="dev-card">Cloud backups start once this device is approved. Your Export / Import backups below still work as before.</div>';
+  } else {
+    b += '<div class="dev-actions" style="margin:0 0 10px"><button class="btn btn-outline btn-sm" onclick="backupNow()">🗄️ Back up now</button></div>';
+    if (devAdmin.loading && !devAdmin.loadedAt) b += '<div class="dev-card">Loading…</div>';
+    else if (!devAdmin.backups.length) b += '<div class="dev-card">No cloud backups yet. The first one is made with the next change.</div>';
+    else {
+      const kinds = { hourly: '', manual: 'Manual', 'before-restore': 'Before a restore' };
+      devAdmin.backups.forEach(x => {
+        const d = x.data || {}, k = kinds[d.kind] || '';
+        b += `<div class="dev-card"><div class="dev-row"><div><strong>${escapeHtml(fmtWhen(d.at))}</strong>${k ? ` <span class="dev-chip me">${k}</span>` : ''}<br>${d.txns || 0} transactions · ${d.players || 0} players · by ${escapeHtml(d.by || '?')}</div>
+          ${device.role === 'owner' ? `<div style="flex:0 0 auto"><button class="btn btn-outline btn-sm" onclick="restoreCloudBackup('${escapeHtml(x.id)}')">Restore</button></div>` : ''}</div></div>`;
+      });
+    }
+  }
+  bbox.innerHTML = b;
+}
+window.retryDeviceSignIn = function () { deviceSignInP = null; device.state = 'checking'; paintDeviceAdmin(); checkDevice(); };
+window.copySecurityRules = function () {
+  if (!device.uid) return showToast('Still signing in — try again in a moment');
+  const txt = securityRulesText(device.uid);
+  devAdmin.showRules = true;
+  paintDeviceAdmin();
+  const done = () => showToast('📋 Copied — paste it in Firebase › Firestore Database › Rules');
+  const manual = () => showToast('Tap the rules below, then copy them');
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, manual);
+    else manual();
+  } catch (e) { manual(); }
+};
+window.approveDevice = async function (uid) {
+  if (!isOwner() || device.state !== 'approved' || device.role !== 'owner') return showToast('🔒 Only an approved owner device can approve');
+  const r = devAdmin.requests.find(x => x.id === uid);
+  if (!r) return;
+  const d = r.data || {}, nm = d.name || '?';
+  const role = nm === data.admin.ownerName ? 'owner' : 'mod';
+  if (!confirm(`Approve ${nm}'s ${d.device || 'device'}?\n\nIt will be able to change club data${role === 'owner' ? ', approve other devices and reset PINs' : ' and host the live table'}.`)) return;
+  try {
+    await Cloud.set('approved/' + uid, { name: nm, role, approvedAt: nowIso(), approvedBy: adminName || '', device: d.device || '' });
+    try { await Cloud.del('deviceRequests/' + uid); } catch (e) {}
+    noteAdminAction(`Approved ${nm}'s device (${d.device || shortId(uid)}) as ${role === 'owner' ? 'owner' : 'moderator'}`);
+    showToast(`✅ ${nm}'s device approved`);
+  } catch (e) {
+    showToast(isDenied(e) ? '🔒 Not allowed from this device' : '⚠️ No connection — try again');
+  }
+  loadDeviceAdmin(true);
+};
+window.dismissDeviceRequest = async function (uid) {
+  try { await Cloud.del('deviceRequests/' + uid); } catch (e) { showToast('⚠️ Couldn\'t dismiss — try again'); }
+  loadDeviceAdmin(true);
+};
+window.removeApprovedDevice = async function (uid) {
+  if (!isOwner() || device.role !== 'owner') return;
+  const a = devAdmin.approved.find(x => x.id === uid);
+  if (!a) return;
+  const d = a.data || {}, mine = uid === device.uid;
+  if (d.role === 'owner' && devAdmin.approved.filter(x => (x.data || {}).role === 'owner').length <= 1) return showToast('Keep at least one owner device');
+  if (!confirm(mine ? 'Remove THIS device? It won\'t be able to change club data any more.' : `Remove ${d.name}'s ${d.device || 'device'}? It won't be able to change club data any more.`)) return;
+  try {
+    await Cloud.del('approved/' + uid);
+    noteAdminAction(`Removed ${d.name}'s device (${d.device || shortId(uid)})`);
+    showToast('Device removed');
+  }
+  catch (e) { showToast(isDenied(e) ? '🔒 Not allowed from this device' : '⚠️ No connection — try again'); }
+  if (mine) checkDevice();
+  loadDeviceAdmin(true);
+};
+// When someone stops being a moderator, their devices stop being approved
+async function removeDevicesOf(name) {
+  if (device.state !== 'approved' || device.role !== 'owner') return;
+  try {
+    const list = await Cloud.list('approved');
+    for (const a of list) if (a.data && a.data.name === name && a.data.role === 'mod') await Cloud.del('approved/' + a.id);
+  } catch (e) { console.warn('Could not remove devices of', name, e); }
+  loadDeviceAdmin(true);
+}
+window.backupNow = async function () {
+  if (device.state !== 'approved') return showToast('🔒 Only approved devices can make cloud backups');
+  try {
+    const current = await Cloud.get(FIRESTORE_DOC); // what everyone sees right now
+    await writeBackup('manual_' + stamp(new Date(), true), current && Array.isArray(current.players) ? current : cloudCopy(), 'manual');
+    showToast('🗄️ Backup saved');
+  } catch (e) {
+    showToast(isDenied(e) ? '🔒 Not allowed from this device' : '⚠️ No connection — try again');
+  }
+  loadDeviceAdmin(true);
+};
+window.restoreCloudBackup = function (id) {
+  if (!isOwner() || device.state !== 'approved' || device.role !== 'owner') return showToast('🔒 Only an approved owner device can restore');
+  const x = devAdmin.backups.find(b => b.id === id);
+  const when = x ? fmtWhen((x.data || {}).at) : id;
+  if (!confirm(`Put the club data back to how it was on ${when}?\n\nEverything changed after that is replaced. A copy of the current data is saved first, so you can undo this.`)) return;
+  requirePinConfirm('Restore backup', async () => {
+    showToast('Restoring…');
+    try {
+      const full = await Cloud.get('backups/' + id);
+      const restored = full && full.data;
+      if (!restored || !Array.isArray(restored.players) || !restored.players.length) return showToast('⚠️ That backup is empty or missing');
+      const current = await Cloud.get(FIRESTORE_DOC); // keep what's in the cloud now, so the restore can be undone
+      await writeBackup('before-restore_' + stamp(new Date(), true), current && Array.isArray(current.players) ? current : cloudCopy(), 'before-restore');
+      const keepMigrated = !!data.pinsMigrated;
+      delete restored.playerNames; delete restored.modNames;
+      data = restored;
+      ensureAdmin(data);
+      if (keepMigrated) data.pinsMigrated = true;
+      if (mergePins(await fetchPins(), null)) { /* PINs always come from the PIN store */ }
+      data.admin.auditLog.push({ timestamp: nowIso(), actor: adminName || 'Owner', role: 'owner', action: `Restored the cloud backup from ${when}` });
+      saveLocal();
+      const ok = await saveToCloud();
+      refreshUI();
+      renderAdminPanel();
+      loadDeviceAdmin(true);
+      showToast(ok ? '✅ Club data restored' : '⚠️ Restored on this device, but the cloud save failed');
+    } catch (e) {
+      showToast(isDenied(e) ? '🔒 Not allowed from this device' : '⚠️ No connection — nothing was changed');
+    }
+  });
+};
+
+// The Firestore security rules. The device that copies them is written in as the first owner device.
+function securityRulesText(ownerDeviceId) {
+  return `rules_version = '2';
+// Oostvaarders Poker Club — security rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function approvedDevice() {
+      return signedIn() && exists(/databases/$(database)/documents/approved/$(request.auth.uid));
+    }
+    function ownerDevice() {
+      return approvedDevice()
+        && get(/databases/$(database)/documents/approved/$(request.auth.uid)).data.role == 'owner';
+    }
+    function club() { return get(/databases/$(database)/documents/clubs/almere-poker-club).data; }
+    function isMember(name) { return name in club().playerNames; }
+
+    // Club data: everyone can read it; only approved devices can change it
+    match /clubs/{clubId} {
+      allow read: if true;
+      allow create, update: if approvedDevice()
+        && request.resource.data.admin.ownerName == 'Srikanth'
+        && request.resource.data.admin.ownerPinHash is string
+        && request.resource.data.admin.ownerPinHash != ''
+        && request.resource.data.players is list
+        && request.resource.data.players.size() > 0
+        && request.resource.data.transactions is list
+        && request.resource.data.playerNames is list;
+      allow delete: if false;
+    }
+
+    // Devices allowed to change club data (the first owner device is written in below)
+    match /approved/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || approvedDevice());
+      allow create: if (ownerDevice() && request.resource.data.role in ['owner', 'mod'])
+        || (signedIn() && request.auth.uid == uid
+            && uid == '${ownerDeviceId}'
+            && request.resource.data.role == 'owner');
+      allow update: if ownerDevice() && request.resource.data.role in ['owner', 'mod'];
+      allow delete: if ownerDevice();
+    }
+
+    // "Please approve my device" — only from names on the club list
+    match /deviceRequests/{uid} {
+      allow read: if approvedDevice() || (signedIn() && request.auth.uid == uid);
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && isMember(request.resource.data.name);
+      allow delete: if signedIn() && (request.auth.uid == uid || ownerDevice());
+    }
+
+    // Hourly copies of the club data: can be added, never changed or deleted
+    match /backups/{id} {
+      allow read, create: if approvedDevice();
+      allow update, delete: if false;
+    }
+    match /backupIndex/{id} {
+      allow read, create: if approvedDevice();
+      allow update, delete: if false;
+    }
+
+    // Player PINs: a club member sets their own once; only an owner device can change or reset one
+    match /pins/{name} {
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.name == name
+        && request.resource.data.hash is string
+        && isMember(name)
+        && (approvedDevice()
+            || (!(name in club().modNames) && name != club().admin.ownerName));
+      allow update, delete: if ownerDevice();
+    }
+
+    // Live poker table (play chips only)
+    match /tables/{tableId} {
+      allow read: if signedIn();
+      allow create: if approvedDevice() && request.resource.data.hostUid == request.auth.uid;
+      allow update: if signedIn()
+        && request.resource.data.hostUid == request.auth.uid
+        && (resource.data.hostUid == request.auth.uid
+            || (approvedDevice()
+                && (resource.data.status == 'closed'
+                    || resource.data.updatedAt < request.time - duration.value(15, 'm'))));
+      allow delete: if false;
+
+      // each player's requests and moves: only that player, and only names on the club list
+      match /players/{uid} {
+        allow read: if signedIn();
+        allow create, update: if signedIn() && request.auth.uid == uid
+          && isMember(request.resource.data.name);
+        allow delete: if false;
+      }
+      // each player's two cards: only that player can read them; only the host deals them
+      match /hands/{uid} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow write: if signedIn()
+          && get(/databases/$(database)/documents/tables/$(tableId)).data.hostUid == request.auth.uid;
+      }
+    }
+  }
+}
+`;
 }
 
 window.addModerator = function() {
+  if (deviceBlocked()) return;
   const sel = document.getElementById('addModSelect');
   if (!sel || !sel.value) return showToast('Select a player first');
   if (getMods().length >= 3) return showToast('Maximum 3 moderators!');
@@ -2832,6 +3519,7 @@ window.addModerator = function() {
 
 window.changeBorrowLimit = function(delta) {
   if (!isAdminAny()) return showToast('🔒 Admin access required');
+  if (deviceBlocked()) return;
   if (!data.settings) data.settings = { borrowLimit: 1 };
   const newVal = Math.max(1, Math.min(10, getBorrowLimit() + delta));
   data.settings.borrowLimit = newVal;
@@ -2843,7 +3531,7 @@ window.changeBorrowLimit = function(delta) {
 };
 
 window.removeMod = function(index) {
-  if (!isOwner()) return;
+  if (!isOwner() || deviceBlocked()) return;
   const mods = getMods();
   const name = mods[index]?.name;
   if (!confirm(`Remove ${name} as moderator?`)) return;
@@ -2852,6 +3540,7 @@ window.removeMod = function(index) {
   logAdminAction(`Removed moderator "${name}"`);
   renderAdminPanel();
   showToast(`${name} removed as moderator`);
+  removeDevicesOf(name); // their phones stop being able to change club data
 };
 
 // ─── Welcome Banner ───
@@ -2951,7 +3640,7 @@ window.cancelImport = function() {
 };
 
 window.confirmImport = function() {
-  if (!pendingImportData) return;
+  if (!pendingImportData || deviceBlocked()) return;
   const imp = pendingImportData;
   if (imp.players) {
     imp.players.forEach(p => {
@@ -3153,6 +3842,11 @@ window.copyPokerNowLink = function () {
 window.APC_game = {
   me: () => adminName || 'You',
   canHost: () => canWrite(),
+  // only names on the club's player list may sit at the live table
+  isMember: n => !!n && data.players.some(p => p.name === n),
+  hostBlocked: () => (isAdminAny() && device.state === 'not-approved')
+    ? 'This device isn\'t approved to host yet. ' + ownerFirstName() + ' can approve it in Admin › Device security.' : '',
+  deviceState: () => device.state,
   owner: () => (data.admin && data.admin.ownerName) || 'The owner',
   players: () => {
     try {
@@ -4001,6 +4695,7 @@ var LiveTable = (function () {
     },
     // Wait for any saved sign-in first, so a reload keeps the same seat
     signIn: function () {
+      if (window.APC_signIn) return window.APC_signIn(); // the app's own sign-in: same device, one sign-in
       var a = firebase.auth();
       return new Promise(function (resolve, reject) {
         var off = a.onAuthStateChanged(function (u) {
@@ -4033,9 +4728,13 @@ var LiveTable = (function () {
   function me() { return hook('me', 'Player'); }
   function canHost() { return !!hook('canHost', false); }
   function ownerName() { return hook('owner', 'The owner'); }
+  // only names on the club's player list may sit down
+  function isMember(n) { try { return !(window.APC_game && window.APC_game.isMember) || !!window.APC_game.isMember(n); } catch (e) { return false; } }
   function clean(o) { return JSON.parse(JSON.stringify(o)); }
-  function errText(e) {
+  function errText(e, hosting) {
     var code = (e && (e.code || e.name)) || '', msg = String((e && e.message) || '');
+    if (hosting && /permission-denied/.test(code) && hook('deviceState', '') === 'approved') return 'Someone else is hosting right now. Wait until their table closes.';
+    if (hosting && /permission-denied/.test(code) && hook('deviceState', '') === 'not-approved') return 'This device isn\'t approved to host yet. ' + ownerName() + ' can approve it in Admin › Device security.';
     if (/operation-not-allowed|admin-restricted-operation/.test(code)) return 'Live tables aren\'t switched on yet. ' + ownerName() + ' needs to turn on Anonymous sign-in in Firebase (Authentication → Sign-in method).';
     if (/permission-denied/.test(code) || /insufficient permissions/i.test(msg)) return 'The club database isn\'t set up for live tables yet. ' + ownerName() + ' needs to publish the updated database rules.';
     if (/api-key|blocked|API key/i.test(code + ' ' + msg)) return 'The app\'s Firebase key doesn\'t allow sign-in yet. ' + ownerName() + ' needs to allow the Identity Toolkit API for the key.';
@@ -4064,7 +4763,7 @@ var LiveTable = (function () {
     while (this.seats.length < MAX_SEATS) this.seats.push(null);
     this.paused = !!t.paused; this.started = !!t.started;
     this.seq = t.seq || 1; this.hbn = t.hbn || 0; this.log = (t.log || []).slice(-6);
-    this.processed = {}; this.game = null; this.handUids = [];
+    this.processed = {}; this.game = null; this.handUids = []; this.notes = {};
     this.handDoneAt = 0; this.doneHand = 0; this.deadlineAt = 0; this.turnKey = '';
     this.lastWrite = 0; this.pubTimer = null; this.nextTimer = null; this.closed = false;
     if (saved && saved.sessionId === t.sessionId) {
@@ -4081,6 +4780,12 @@ var LiveTable = (function () {
     this.timer = setInterval(function () { self.tick(); }, 1000);
     this.changed();
   }
+  // a short message for one phone (why it couldn't sit down)
+  Host.prototype.note = function (u, msg) {
+    if (msg) this.notes[u] = msg; else delete this.notes[u];
+    var ks = Object.keys(this.notes);
+    if (ks.length > 20) delete this.notes[ks[0]];
+  };
   Host.prototype.addLog = function (s) { this.log.push(s); if (this.log.length > 6) this.log = this.log.slice(-6); };
   Host.prototype.handRunning = function () { var g = this.game; return !!(g && g.handNo > 0 && g.street !== 'done' && g.street !== 'idle'); };
   Host.prototype.inHand = function (i) { return this.handRunning() && !!this.game.players[i].inHand; };
@@ -4104,6 +4809,11 @@ var LiveTable = (function () {
     if (type === 'sit') {
       if (s) { s.leaving = false; }
       else {
+        var why = '';
+        if (!isMember(name)) why = 'Only players on the club list can sit at this table.';
+        else for (var j = 0; j < MAX_SEATS; j++) if (this.seats[j] && this.seats[j].name === nm) why = nm + ' is already sitting at this table.';
+        if (why) { this.note(u, why); this.changed(); return; }
+        this.note(u, null);
         var free = -1;
         for (var k = 0; k < MAX_SEATS; k++) if (!this.seats[k] && !this.inHand(k)) { free = k; break; }
         if (free < 0) return;
@@ -4247,7 +4957,7 @@ var LiveTable = (function () {
       if (self.inHand(k) && self.handUids[k] === s.uid) o.stack = g.players[k].stack;
       return o;
     });
-    var upd = clean({ status: 'open', hostUid: uid, hostName: me(), seats: seats, hand: hand, paused: this.paused, started: this.started, seq: ++this.seq, hbn: this.hbn, log: this.log });
+    var upd = clean({ status: 'open', hostUid: uid, hostName: me(), seats: seats, hand: hand, paused: this.paused, started: this.started, seq: ++this.seq, hbn: this.hbn, log: this.log, notes: this.notes });
     upd.updatedAt = DB().ts();
     this.lastWrite = Date.now();
     DB().updateTable(upd).catch(function (e) { console.warn('Live table update failed', e); });
@@ -4282,7 +4992,7 @@ var LiveTable = (function () {
       var t = {
         v: 1, sessionId: rid(), status: 'open', hostUid: uid, hostName: me(), sb: SB, bb: BB,
         startStack: startStack, turnSeconds: turnSeconds, paused: true, started: false,
-        seats: seats, hand: null, seq: 1, hbn: 0, log: ['Table opened by ' + me()]
+        seats: seats, hand: null, seq: 1, hbn: 0, log: ['Table opened by ' + me()], notes: {}
       };
       try { localStorage.removeItem(HOST_KEY); } catch (e) {}
       var doc = clean(t);
@@ -4324,6 +5034,8 @@ var LiveTable = (function () {
         '<div class="live-meta">Hosted by ' + esc(t.hostName || 'the host') + ' · ' + seated + ' of ' + MAX_SEATS + ' seats taken' +
         (t.hand ? ' · hand ' + t.hand.no : '') + ' · blinds ' + t.sb + '/' + t.bb + '</div>' +
         '<button class="btn btn-primary play-practice" data-live="open">' + (hosting ? 'Back to my table' : mine ? 'Back to the table' : 'Join the table') + '</button>';
+    } else if (hook('hostBlocked', '')) {
+      html = '<div class="play-empty">No live table right now. ' + esc(hook('hostBlocked', '')) + '</div>';
     } else if (canHost()) {
       html = '<div class="play-empty">No live table right now.</div>' +
         '<div class="live-form">' +
@@ -4347,7 +5059,7 @@ var LiveTable = (function () {
       b.disabled = true;
       var turn = Number((document.getElementById('liveTurn') || {}).value) || 30;
       var chips = Number((document.getElementById('liveChips') || {}).value) || 2000;
-      hostNewTable(turn, chips).catch(function (err) { b.disabled = false; entry.err = errText(err); paintEntry(); });
+      hostNewTable(turn, chips).catch(function (err) { b.disabled = false; entry.err = errText(err, true); paintEntry(); });
     }
   }
 
@@ -4497,6 +5209,7 @@ var LiveTable = (function () {
     var msg = '', msgCls = '', seatedCount = seats.filter(Boolean).length;
     if (S.lost) msg = 'Lost contact with the host\'s device — waiting for it to come back…';
     else if (S.note) msg = esc(S.note);
+    else if (mySeat < 0 && t.notes && t.notes[uid]) msg = esc(t.notes[uid]);
     else if (done) { msg = resultText(t, res); msgCls = mySeat >= 0 && winners[mySeat] ? ' win' : ''; }
     else if (h && mySeat >= 0 && h.toAct === mySeat) msg = 'Your turn · <span class="hx-cd" data-cd></span>';
     else if (!h) {
