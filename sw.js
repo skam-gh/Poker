@@ -3,7 +3,7 @@ const CACHE = 'poker-v1';
 
 self.addEventListener('install', e => {
   e.waitUntil(
-    caches.open(CACHE).then(c => c.addAll(['/Poker/', '/Poker/index.html']))
+    caches.open(CACHE).then(c => c.addAll(['./', './index.html'])) // relative, so the app works at any web address
   );
   self.skipWaiting();
 });

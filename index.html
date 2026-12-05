@@ -3894,7 +3894,7 @@ window.openPractice = function () {
 
 // Register service worker for PWA install
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/Poker/sw.js').catch(() => {});
+  navigator.serviceWorker.register('sw.js') // relative: works on GitHub Pages and on a new address.catch(() => {});
 }
 
 </script>
