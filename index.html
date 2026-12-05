@@ -60,6 +60,7 @@ body::before { content:''; position:fixed; inset:0; background:radial-gradient(e
 
 /* Identity bar */
 .identity-bar { display:flex; align-items:center; justify-content:space-between; padding:10px 16px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); margin-bottom:20px; flex-wrap:wrap; gap:8px; }
+.nights-note { font-size:0.8rem; color:var(--text-muted); margin:0 0 10px; }
 .dev-banner { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:12px 14px; margin:-8px 0 20px; background:rgba(245,158,11,0.08); border:1px solid rgba(245,158,11,0.28); border-radius:var(--radius-sm); font-size:0.86rem; color:var(--text-dim); line-height:1.45; }
 .dev-banner-text { flex:1 1 220px; }
 .dev-banner-text strong { color:var(--text); }
@@ -1466,6 +1467,17 @@ function renderPlayers() {
 
 }
 
+// ─── Players see only the nights they played (owner and moderators see everything) ───
+function dayKey(ts) { return new Date(ts).toDateString(); }
+// The nights the logged-in player played, or null when the viewer may see every night
+function myNights() {
+  if (adminRole !== 'player' || !adminName) return null;
+  const s = new Set();
+  data.transactions.forEach(t => { if (t.player === adminName && !t.isSettlement && !t.isOffset) s.add(dayKey(t.timestamp)); });
+  return s;
+}
+function nightsNote() { return '<div class="nights-note">🔒 You only see the nights you played.</div>'; }
+
 // ─── Poker Sessions (date-based view) ───
 function renderSessionView() {
   const tableWrap = document.getElementById('sessionTableWrap');
@@ -1476,16 +1488,28 @@ function renderSessionView() {
 
   // Get all unique session dates
   const gameTxns = data.transactions.filter(t => !t.isSettlement && !t.isOffset);
-  const allDates = [...new Set(gameTxns.map(t => new Date(t.timestamp).toDateString()))].sort((a,b) => new Date(b) - new Date(a));
+  const mine = myNights();
+  const allDates = [...new Set(gameTxns.map(t => new Date(t.timestamp).toDateString()))]
+    .filter(d => !mine || mine.has(d))
+    .sort((a,b) => new Date(b) - new Date(a));
 
   if (allDates.length === 0) {
-    tableWrap.innerHTML = '<div class="empty"><div class="icon">🃏</div><p>No poker sessions yet. Record borrows in the Actions tab to get started.</p></div>';
+    tableWrap.innerHTML = mine
+      ? '<div class="empty"><div class="icon">🃏</div><p>No sessions to show yet. The nights you play show up here.</p></div>'
+      : '<div class="empty"><div class="icon">🃏</div><p>No poker sessions yet. Record borrows in the Actions tab to get started.</p></div>';
+    return;
+  }
+
+  // A player who picks a night they didn't play sees nothing from it
+  if (filterDate && mine && !mine.has(filterDate)) {
+    tableWrap.innerHTML = '<div class="empty"><div class="icon">🔒</div><p>You didn\'t play on this day, so its results are hidden.</p></div>';
     return;
   }
 
   // If no date selected, show summary of all sessions
   if (!filterDate) {
-    let html = '<table class="ptable"><thead><tr>';
+    let html = mine ? nightsNote() : '';
+    html += '<table class="ptable"><thead><tr>';
     html += '<th>Date</th><th>Players</th><th>Borrowed</th><th>Returned</th><th>Net</th>';
     html += '</tr></thead><tbody>';
     allDates.forEach(d => {
@@ -1774,9 +1798,13 @@ function renderHistory() {
   const isAdm = isAdminAny();
 
   // Combine game transactions and settlements into one timeline
+  // (a player sees their own entries plus everything from the nights they played)
+  const mine = myNights();
+  const seeTxn = t => !mine || t.player === adminName || mine.has(dayKey(t.timestamp));
+  const seePay = s => !mine || s.from === adminName || s.to === adminName || mine.has(dayKey(s.timestamp));
   const items = [];
-  data.transactions.forEach(t => items.push({ ...t, kind: 'transaction' }));
-  (data.settlements || []).forEach(s => items.push({ ...s, kind: 'settlement', timestamp: s.timestamp }));
+  data.transactions.forEach(t => { if (seeTxn(t)) items.push({ ...t, kind: 'transaction' }); });
+  (data.settlements || []).forEach(s => { if (seePay(s)) items.push({ ...s, kind: 'settlement', timestamp: s.timestamp }); });
   items.sort((a,b) => new Date(b.timestamp) - new Date(a.timestamp));
 
   if (items.length === 0) {
@@ -1784,7 +1812,7 @@ function renderHistory() {
     return;
   }
 
-  list.innerHTML = items.map(t => {
+  list.innerHTML = (mine ? nightsNote() : '') + items.map(t => {
     if (t.kind === 'settlement') {
       return `<div class="history-item" style="border-left:3px solid var(--accent)">
         <span class="h-time">${formatDateTime(t.timestamp)}</span>
@@ -1841,7 +1869,10 @@ function renderSettlement() {
 
   const cutoff = data.settlementCutoff || null;
   const allPostCutoffTxns = data.transactions.filter(t => !t.isSettlement && !t.isOffset && (!cutoff || new Date(t.timestamp) > new Date(cutoff)));
-  const sessionDates = [...new Set(allPostCutoffTxns.map(t => new Date(t.timestamp).toDateString()))].sort((a,b) => new Date(b) - new Date(a));
+  const mine = myNights(); // a player sees only the nights they played, and payments they're part of
+  const sessionDates = [...new Set(allPostCutoffTxns.map(t => new Date(t.timestamp).toDateString()))]
+    .filter(d => !mine || mine.has(d))
+    .sort((a,b) => new Date(b) - new Date(a));
 
   // Hide date pills (no longer needed)
   const pillsDiv = document.getElementById('settleDatePills');
@@ -1956,7 +1987,7 @@ function renderSettlement() {
   });
 
   // Display newest first
-  let allHtml = '';
+  let allHtml = mine ? nightsNote() : '';
   sessionDates.forEach(d => { if (sessionCards[d]) allHtml += sessionCards[d]; });
 
   if (transfersSection) {
@@ -1964,7 +1995,8 @@ function renderSettlement() {
     transfersDiv.innerHTML = allHtml;
   }
 
-  const currentSettlements = allSettlements.filter(s => !cutoff || new Date(s.timestamp) > new Date(cutoff));
+  const currentSettlements = allSettlements.filter(s => (!cutoff || new Date(s.timestamp) > new Date(cutoff))
+    && (!mine || s.from === adminName || s.to === adminName || mine.has(dayKey(s.timestamp))));
   if (settleSection) {
     let shHtml = '';
     if (currentSettlements.length > 0) {
